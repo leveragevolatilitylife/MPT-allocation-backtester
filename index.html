@@ -250,6 +250,11 @@
     font-size:11.5px;padding:6px 12px;cursor:pointer;}
   .axis-btn.active{background:rgba(69,196,160,.18);color:var(--teal);}
   .axis-btn:not(:last-child){border-right:1px solid var(--border);}
+  .ymet-toggle{display:flex;border:1px solid var(--border);border-radius:6px;overflow:hidden;flex-shrink:0;flex-wrap:wrap;}
+  .ymet-btn{background:var(--panel-2);border:none;color:var(--text-dim);font-family:var(--sans);font-size:11.5px;padding:6px 11px;cursor:pointer;white-space:nowrap;}
+  .ymet-btn.active{background:rgba(69,196,160,.18);color:var(--teal);}
+  .ymet-btn:not(:last-child){border-right:1px solid var(--border);}
+  @media(max-width:520px){.ymet-toggle{width:100%;}.ymet-btn{flex:1 1 auto;padding:7px 8px;}}
 
   /* ---------- 時間段縮放 ---------- */
   .zoom-bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:2px 0 10px;}
@@ -547,7 +552,7 @@
           <summary>結果頁各分頁怎麼看</summary>
           <div class="g-body">
             <ul>
-              <li><b>配置績效總覽</b>：指標總表（CAGR、標準差、下行標準差、Sharpe、Sortino、MDD、Calmar、UI、UPI）、累積淨值（可切對數／線性座標）、回撤曲線、權重演變、靜態 MPT 權重、再平衡歷史紀錄、滾動報酬分析（可調視窗）與逐年報酬比較。累積淨值、回撤、權重與滾動報酬走勢可<b>縮放時間段</b>：用「近 1／3／5 年」按鈕、日期欄位、或拖曳圖上方的總覽小圖選區間；也可在圖上直接拖曳框選放大（Shift＋拖曳平移、Ctrl／⌘＋滾輪縮放、雙擊重設）。縮放後下方會列出所選區間的報酬、年化報酬與最大回撤，並可勾選「區間起點淨值 = 1」讓各曲線從同一起點比較。</li>
+              <li><b>配置績效總覽</b>：指標總表（CAGR、標準差、下行標準差、Sharpe、Sortino、MDD、Calmar、UI、UPI）、累積淨值（可切對數／線性座標）、回撤曲線、權重演變、靜態 MPT 權重、再平衡歷史紀錄、滾動報酬分析（可調視窗）與逐年報酬比較（右上角可切換報酬率／標準差／Sharpe／Sortino／Calmar／UPI，皆以各曆年單獨計算）。累積淨值、回撤、權重與滾動報酬走勢可<b>縮放時間段</b>：用「近 1／3／5 年」按鈕、日期欄位、或拖曳圖上方的總覽小圖選區間；也可在圖上直接拖曳框選放大（Shift＋拖曳平移、Ctrl／⌘＋滾輪縮放、雙擊重設）。縮放後下方會列出所選區間的報酬、年化報酬與最大回撤，並可勾選「區間起點淨值 = 1」讓各曲線從同一起點比較。</li>
               <li><b>個別策略 / 相關性</b>：各策略與 Benchmark 的全期間統計，以及策略間報酬相關係數矩陣。</li>
               <li><b>過擬合檢驗 PBO / DSR</b>：看「在參數網格裡挑樣本內最佳」是否在樣本外失靈。PBO 越低越好（&gt;50% 代表挑選機制偏向擬合雜訊）；DSR 為考慮多重檢定與偏態峰態後的夏普顯著性。下方另有「參數敏感度二維熱圖」，觀察績效是穩健高原還是孤立尖峰；個別資產實際配置比例軸會把該資產權重鎖死，屬於描述性診斷，不能用來證明優化器有效。</li>
               <li><b>前向分析 WFA</b>：滾動切出「樣本內選參數 → 樣本外實測」的區段並拼接成真實樣本外曲線；OOS/IS 效率比越接近 1 越穩健。下方「優化器 vs 無優化基準」會拿等權重與樣本內靜態 MPT 當對照，檢驗動態優化是否真的多創造價值。</li>
@@ -704,8 +709,20 @@
           <div class="chart-box" style="margin-top:14px;"><canvas id="rollHistChart"></canvas></div>
         </div>
         <div class="panel-card">
-          <h3>逐年報酬比較</h3>
-          <p class="sub" id="yearlySub">各曆年報酬率：動態 MPT／靜態 MPT／等權重配置／各 Benchmark</p>
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+            <div style="min-width:0;flex:1 1 240px;">
+              <h3 id="yearlyTitle">逐年報酬比較</h3>
+              <p class="sub" id="yearlySub">各曆年報酬率：動態 MPT／靜態 MPT／等權重配置／各 Benchmark</p>
+            </div>
+            <div class="ymet-toggle" id="yearlyMetricToggle">
+              <button type="button" class="ymet-btn active" data-ym="ret">報酬率</button>
+              <button type="button" class="ymet-btn" data-ym="vol">標準差</button>
+              <button type="button" class="ymet-btn" data-ym="sharpe">Sharpe</button>
+              <button type="button" class="ymet-btn" data-ym="sortino">Sortino</button>
+              <button type="button" class="ymet-btn" data-ym="calmar">Calmar</button>
+              <button type="button" class="ymet-btn" data-ym="upi">UPI</button>
+            </div>
+          </div>
           <div style="overflow-x:auto;">
             <table id="yearlyTable"><thead><tr></tr></thead><tbody></tbody></table>
           </div>
@@ -2587,8 +2604,29 @@ function renderOverviewTab(ctx){
   renderYearlyReturns(ctx);
 }
 
+let yearlyMetricKey='ret';
+const YM_DEF={
+  ret:   {label:'報酬率',   title:'逐年報酬比較',         axis:'曆年報酬率 (%)',            fmt:v=>v.toFixed(2)+'%', tick:v=>v+'%'},
+  vol:   {label:'標準差',   title:'逐年標準差比較',       axis:'年化標準差 (%)',            fmt:v=>v.toFixed(2)+'%', tick:v=>v+'%'},
+  sharpe:{label:'Sharpe',   title:'逐年 Sharpe 比較',     axis:'Sharpe',                    fmt:v=>v.toFixed(2),     tick:v=>v},
+  sortino:{label:'Sortino', title:'逐年 Sortino 比較',    axis:'Sortino',                   fmt:v=>v.toFixed(2),     tick:v=>v},
+  calmar:{label:'Calmar',   title:'逐年 Calmar 比較',     axis:'Calmar',                    fmt:v=>v.toFixed(2),     tick:v=>v},
+  upi:   {label:'UPI',      title:'逐年 UPI 比較',        axis:'UPI（潰瘍績效指數）',       fmt:v=>v.toFixed(2),     tick:v=>v}
+};
+function yearlyMetricValue(key, rets, tradingDays, riskFree){
+  // 以該曆年的日報酬單獨計算；全年皆為 0 或樣本過短時回傳 null（顯示為「—」）
+  if(rets.length<2) return null;
+  const m=computeMetrics(rets, tradingDays, riskFree);
+  if(key==='ret') return (m.equity[m.equity.length-1]-1)*100;
+  if(key==='vol') return m.vol>0 ? m.vol*100 : null;
+  if(key==='sharpe') return m.vol>0 ? m.sharpe : null;
+  if(key==='sortino') return rets.filter(r=>r<0).length>=2 ? m.sortino : null;
+  if(key==='calmar') return m.mdd>0 ? m.calmar : null;
+  if(key==='upi') return m.ui>0 ? m.upi : null;
+  return null;
+}
 function renderYearlyReturns(ctx){
-  const {bt, bmList, evalDates}=ctx;
+  const {bt, bmList, evalDates, tradingDays, riskFree}=ctx;
   const series=[
     {name:'動態 MPT', rets:bt.dyn, color:'#45C4A0'},
     {name:'靜態 MPT', rets:bt.sta, color:'#D9A54B'},
@@ -2598,33 +2636,60 @@ function renderYearlyReturns(ctx){
   const years=[...new Set(evalDates.map(d=>d.getUTCFullYear()))];
   const firstYear=years[0], lastYear=years[years.length-1];
   const yearCounts={}; evalDates.forEach(d=>{ const y=d.getUTCFullYear(); yearCounts[y]=(yearCounts[y]||0)+1; });
-  const table=series.map(s=>{
-    const prod={}; 
-    s.rets.forEach((r,i)=>{ const y=evalDates[i].getUTCFullYear(); prod[y]=(prod[y]||1)*(1+r); });
-    return years.map(y=>(prod[y]-1)*100);
+  // 各序列各年度的日報酬切片（只切一次，切換指標時重用）
+  const slices=series.map(s=>{
+    const by={}; s.rets.forEach((r,i)=>{ const y=evalDates[i].getUTCFullYear(); (by[y]||(by[y]=[])).push(r); });
+    return years.map(y=>by[y]||[]);
   });
-  const partial=y=> (y===firstYear||y===lastYear);
-  document.getElementById('yearlySub').textContent=
-    `各曆年報酬率（${firstYear}–${lastYear}）。首尾年份若非完整年度（以評估期間實際交易日計算）以 * 標示。`;
-  document.querySelector('#yearlyTable thead tr').innerHTML='<th>年度</th>'+series.map(s=>`<th>${s.name}</th>`).join('');
-  document.querySelector('#yearlyTable tbody').innerHTML=years.map((y,yi)=>{
-    const cells=series.map((s,si)=>{ const v=table[si][yi]; return `<td class="${v>=0?'pos':'neg'}">${v.toFixed(2)}%</td>`; }).join('');
-    return `<tr><td>${y}${partial(y)&&yearCounts[y]<240?'*':''}（${yearCounts[y]}日）</td>${cells}</tr>`;
-  }).join('');
-  if(charts.yearly) charts.yearly.destroy();
-  charts.yearly=new Chart(document.getElementById('yearlyChart'), {
-    type:'bar',
-    data:{ labels:years.map(y=>String(y)), datasets: series.map((s,si)=>({
-      label:s.name, data:table[si], backgroundColor:s.color+'AA', borderColor:s.color, borderWidth:1
-    }))},
-    options:{
-      responsive:true, maintainAspectRatio:false,
-      interaction:{mode:'index', intersect:false},
-      scales:{ x:{ticks:{color:'#5B6472'}, grid:{display:false}},
-               y:{ticks:{color:'#5B6472', callback:v=>v+'%'}, grid:{color:'#1D222B'}, title:{display:true,text:'曆年報酬率 (%)',color:'#8B93A3'}} },
-      plugins:{legend:{labels:{color:'#E7EAEE', boxWidth:12}}}
-    }
-  });
+  const partial=y=> (y===firstYear||y===lastYear) && yearCounts[y]<240;
+  const toggle=document.getElementById('yearlyMetricToggle');
+
+  function draw(){
+    const key=yearlyMetricKey, def=YM_DEF[key];
+    toggle.querySelectorAll('.ymet-btn').forEach(b=>b.classList.toggle('active', b.dataset.ym===key));
+    document.getElementById('yearlyTitle').textContent=def.title;
+    const table=slices.map(row=>row.map(r=>yearlyMetricValue(key, r, tradingDays, riskFree)));
+    const desc={
+      ret:'各曆年報酬率',
+      vol:'各曆年日報酬（對數）標準差年化',
+      sharpe:'各曆年 Sharpe =（該年年化報酬 − 無風險利率）÷ 該年年化標準差',
+      sortino:'各曆年 Sortino =（該年年化報酬 − 無風險利率）÷ 該年年化下行標準差（該年負報酬日少於 2 天時不計算）',
+      calmar:'各曆年 Calmar = 該年年化報酬 ÷ 該年內最大回撤（該年無回撤時不計算）',
+      upi:'各曆年 UPI =（該年年化報酬 − 無風險利率）÷ 該年潰瘍指數 UI（該年無回撤時不計算）'
+    }[key];
+    document.getElementById('yearlySub').textContent=
+      `${desc}（${firstYear}–${lastYear}）。各年度皆以該年實際交易日單獨計算；首尾年份若非完整年度以 * 標示${key==='ret'?'':'，其年化數值由較短樣本外推，僅供參考'}。「—」表示該年無法計算。`;
+    document.querySelector('#yearlyTable thead tr').innerHTML='<th>年度</th>'+series.map(s=>`<th>${s.name}</th>`).join('');
+    document.querySelector('#yearlyTable tbody').innerHTML=years.map((y,yi)=>{
+      const cells=series.map((s,si)=>{
+        const v=table[si][yi];
+        if(v==null||!isFinite(v)) return `<td style="color:var(--text-faint);">—</td>`;
+        const cls= key==='vol' ? '' : (v>=0?'pos':'neg');
+        return `<td class="${cls}">${def.fmt(v)}</td>`;
+      }).join('');
+      return `<tr><td>${y}${partial(y)?'*':''}（${yearCounts[y]}日）</td>${cells}</tr>`;
+    }).join('');
+    if(charts.yearly) charts.yearly.destroy();
+    charts.yearly=new Chart(document.getElementById('yearlyChart'), {
+      type:'bar',
+      data:{ labels:years.map(y=>String(y)), datasets: series.map((s,si)=>({
+        label:s.name, data:table[si].map(v=>(v!=null&&isFinite(v))?v:null), backgroundColor:s.color+'AA', borderColor:s.color, borderWidth:1
+      }))},
+      options:{
+        responsive:true, maintainAspectRatio:false,
+        interaction:{mode:'index', intersect:false},
+        scales:{ x:{ticks:{color:'#5B6472'}, grid:{display:false}},
+                 y:{ticks:{color:'#5B6472', callback:def.tick}, grid:{color:'#1D222B'}, title:{display:true,text:def.axis,color:'#8B93A3'}} },
+        plugins:{legend:{labels:{color:'#E7EAEE', boxWidth:12}},
+                 tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${c.parsed.y==null?'—':def.fmt(c.parsed.y)}`}}}
+      }
+    });
+  }
+  toggle.onclick=e=>{
+    const b=e.target.closest('.ymet-btn'); if(!b) return;
+    yearlyMetricKey=b.dataset.ym; draw();
+  };
+  draw();
 }
 
 function renderRollingReturnsPanel(ctx){
