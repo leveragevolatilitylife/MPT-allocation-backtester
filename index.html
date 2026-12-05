@@ -484,12 +484,9 @@
         <input type="text" id="presetName" placeholder="為這組設定命名，例如：保守型 60 日">
         <button type="button" class="preset-btn" id="presetSaveBtn">儲存參數設定</button>
       </div>
-      <label class="preset-opt" style="display:flex;align-items:center;gap:6px;margin-top:8px;font-size:11.5px;color:var(--text-dim);cursor:pointer;">
-        <input type="checkbox" id="presetLatestEnd" checked> 載入時回測結束日自動設為資料最新日期
-      </label>
       <div class="preset-msg" id="presetMsg"></div>
       <div class="preset-list" id="presetList"></div>
-      <div class="field-hint">設定存在這個瀏覽器內（localStorage），重開網頁後可在此直接載入；同名會覆蓋舊設定，數量不設上限。勾選「結束日自動設為最新」時，載入設定會把回測結束日帶到目前資料的最新日期（起始日仍用存檔值）。換瀏覽器或清除網站資料後不會帶過去。</div>
+      <div class="field-hint">設定存在這個瀏覽器內（localStorage），重開網頁後可在此直接載入；同名會覆蓋舊設定，數量不設上限。載入設定時，回測結束日一律設為目前資料的最新日期（起始日用存檔值）。換瀏覽器或清除網站資料後不會帶過去。</div>
     </div>
   </aside>
 
@@ -1959,8 +1956,7 @@ function presetApply(d){
   const clamp=(v,el)=>{ if(!v) return el.value; if(el.min&&v<el.min) return el.min; if(el.max&&v>el.max) return el.max; return v; };
   const sEl=g('p_startDate'), eEl=g('p_endDate');
   if(d.start){ const v=clamp(d.start,sEl); if(v!==d.start) notes.push('起始日超出資料範圍，已調整'); sEl.value=v; }
-  if(g('presetLatestEnd').checked){ if(eEl.max) eEl.value=eEl.max; }   // 結束日一律用目前資料的最新日期
-  else if(d.end){ const v=clamp(d.end,eEl); if(v!==d.end) notes.push('結束日超出資料範圍，已調整'); eEl.value=v; }
+  if(eEl.max) eEl.value=eEl.max;   // 結束日一律使用目前資料的最新日期
   // 參數網格、開關
   if(Array.isArray(d.grid)){
     paramGridState.length=0;
@@ -2033,11 +2029,6 @@ function presetLoad(name){
   presetSay('已載入「'+name+'」，可直接按下方「執行完整回測與風險分析」。'+(notes.length? '　⚠ '+notes.join('；') : ''), notes.length>0);
   presetRender();
 }
-(function(){
-  const cb=document.getElementById('presetLatestEnd'), K='mpt_preset_latest_end_v1';
-  try{ const v=localStorage.getItem(K); if(v!==null) cb.checked=(v==='1'); }catch(e){}
-  cb.addEventListener('change', ()=>{ try{ localStorage.setItem(K, cb.checked?'1':'0'); }catch(e){} });
-})();
 document.getElementById('presetSaveBtn').addEventListener('click', presetSave);
 document.getElementById('presetName').addEventListener('keydown', e=>{ if(e.key==='Enter') presetSave(); });
 presetRender();
