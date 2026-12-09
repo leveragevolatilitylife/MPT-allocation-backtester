@@ -1,0 +1,87 @@
+# 每週更新 multi_strategy_data.xlsx（把來源都已有資料的新交易日補在最上方）
+# 來源（皆為私有 repo，需 secret SOURCE_REPOS_TOKEN：fine-grained PAT，對下列 3 個 repo 有 Contents: Read）
+#   backtest-weekly-update@data（週五 18:30 更新）、volatility-thermometer-model@main（週六 09:00 更新）、stock-data-collection@data（平日 14:00 更新）
+# 週六 12:00（台北）執行，等上面兩個週更 workflow 跑完；仍取各來源最新日的最小值，所以來源晚到只會少補幾天，下週再補上。
+name: weekly-update-data
+on:
+  schedule:
+    - cron: '0 4 * * 6'        # 每週六 12:00 Asia/Taipei
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'true = 不 commit，只把結果當 artifact 供下載檢查'
+        default: 'true'
+permissions:
+  contents: write
+concurrency:
+  group: weekly-update-data
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - uses: actions/checkout@v4
+        with:
+          repository: leveragevolatilitylife/backtest-weekly-update
+          ref: data
+          path: src/bwu
+          token: ${{ secrets.SOURCE_REPOS_TOKEN }}
+          fetch-depth: 1
+      - uses: actions/checkout@v4
+        with:
+          repository: leveragevolatilitylife/volatility-thermometer-model
+          path: src/vtm
+          token: ${{ secrets.SOURCE_REPOS_TOKEN }}
+          fetch-depth: 1
+      - uses: actions/checkout@v4
+        with:
+          repository: leveragevolatilitylife/stock-data-collection
+          ref: data
+          path: src/sdc
+          token: ${{ secrets.SOURCE_REPOS_TOKEN }}
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -q openpyxl
+      - name: update multi_strategy_data.xlsx
+        id: run
+        env:
+          EVENT: ${{ github.event_name }}
+          DRY: ${{ inputs.dry_run }}
+        run: |
+          [ "$EVENT" = "workflow_dispatch" ] || DRY=false
+          echo "dry=$DRY" >> $GITHUB_OUTPUT
+          mkdir -p out
+          set +e
+          python3 scripts/update_multi_strategy_data.py \
+            --target multi_strategy_data.xlsx \
+            --hybrid src/bwu/00631L_00635U_MARSVRS_Hybrid.xlsx \
+            --twn "src/bwu/台股波動率輪換策略回測__TWN_Stocks_VIX_Strategy_.xlsx" \
+            --barometer src/vtm/model/Volatility_Barometer_model.xlsx \
+            --stock src/sdc/Stock_data_collection.xlsx \
+            --output out/multi_strategy_data.xlsx --summary out/summary.txt
+          RC=$?
+          set -e
+          cat out/summary.txt >> $GITHUB_STEP_SUMMARY 2>/dev/null || true
+          if [ $RC -eq 0 ]; then echo "changed=true" >> $GITHUB_OUTPUT
+          elif [ $RC -eq 10 ]; then echo "changed=false" >> $GITHUB_OUTPUT; exit 0
+          else echo "::error::更新失敗或驗證不過（exit $RC），詳見 log 與 summary"; exit $RC; fi
+      - name: commit to main
+        if: steps.run.outputs.changed == 'true' && steps.run.outputs.dry != 'true'
+        run: |
+          cp out/multi_strategy_data.xlsx multi_strategy_data.xlsx
+          git config user.name github-actions; git config user.email actions@github.com
+          git add multi_strategy_data.xlsx
+          { echo "每週更新 multi_strategy_data.xlsx $(TZ=Asia/Taipei date +%F)"; echo; cat out/summary.txt; } > /tmp/msg.txt
+          git commit -q -F /tmp/msg.txt
+          git push origin HEAD:main
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: multi-strategy-data
+          path: out/
+          if-no-files-found: ignore
+          retention-days: 14
