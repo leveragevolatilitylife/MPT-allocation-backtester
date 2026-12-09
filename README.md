@@ -85,7 +85,7 @@ A: 可以，在同一個 Settings → Pages 頁面的 Custom domain 欄位設定
 
 ## 每週自動更新資料
 
-`.github/workflows/weekly-update-data.yml` 每週六 12:00（台北）執行 `scripts/update_multi_strategy_data.py`，
+`.github/workflows/weekly-update-data.yml` 由 cron-job.org 每週六 12:00（台北）以 `workflow_dispatch` API 觸發（body：`{"ref":"main","inputs":{"dry_run":"false"}}`，token 需 Actions: Read and write），執行 `scripts/update_multi_strategy_data.py`，
 把 `multi_strategy_data.xlsx` 補到各來源「都已有資料」的最新交易日，驗證通過後直接 commit 到 `main`（Pages 隨之更新）。
 
 | 來源 repo（私有） | 提供的欄位 |

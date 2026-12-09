@@ -1,11 +1,10 @@
 # 每週更新 multi_strategy_data.xlsx（把來源都已有資料的新交易日補在最上方）
 # 來源（皆為私有 repo，需 secret SOURCE_REPOS_TOKEN：fine-grained PAT，對下列 3 個 repo 有 Contents: Read）
 #   backtest-weekly-update@data（週五 18:30 更新）、volatility-thermometer-model@main（週六 09:00 更新）、stock-data-collection@data（平日 14:00 更新）
-# 週六 12:00（台北）執行，等上面兩個週更 workflow 跑完；仍取各來源最新日的最小值，所以來源晚到只會少補幾天，下週再補上。
+# 由 cron-job.org 每週六 12:00（台北）呼叫 workflow_dispatch API 觸發（inputs.dry_run 必須傳 "false" 才會 commit），
+# 等上面兩個週更 workflow 跑完；仍取各來源最新日的最小值，所以來源晚到只會少補幾天，下週再補上。
 name: weekly-update-data
 on:
-  schedule:
-    - cron: '0 4 * * 6'        # 每週六 12:00 Asia/Taipei
   workflow_dispatch:
     inputs:
       dry_run:
