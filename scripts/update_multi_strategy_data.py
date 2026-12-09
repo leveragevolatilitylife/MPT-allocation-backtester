@@ -2,7 +2,7 @@
 """每週更新 multi_strategy_data.xlsx：把「所有來源都已有資料」的新交易日補在 Strategies / Benchmarks 兩張表的最上方。
 
 來源（皆為私有 repo 的產出檔）
-  --hybrid     backtest-weekly-update@data  00631L_00635U_MARSVRS_Hybrid.xlsx        (Hybrid III/II/Hybrid、VIX+BTD、60MA、00631L、00635U)
+  --hybrid     backtest-weekly-update@data  00631L_00635U_MARSVRS_Hybrid.xlsx        (Hybrid IV/III/II/Hybrid、VIX+BTD、60MA、00631L、00635U)
   --twn        backtest-weekly-update@data  台股波動率輪換策略回測__TWN_Stocks_VIX_Strategy_.xlsx (631L/Cash、00713、2546、2330、0050)
   --barometer  volatility-thermometer-model Volatility_Barometer_model.xlsx          (Strategic Tail Risk)
   --stock      stock-data-collection@data   Stock_data_collection.xlsx                (SPY 收盤價 → SPY、SPY 1.3x)
@@ -19,28 +19,29 @@ import openpyxl
 # ── 欄位對照：Strategies 欄位索引(0=Date) -> (來源key, 工作表, 欄位索引0-based) ─────────────
 H, W, B = 'hybrid', 'twn', 'barometer'
 SRC = {
-    1: (H, 'Backtest(631L-635U Hybrid III)', 50),
-    2: (H, 'Backtest(631L-635U Hybrid II)', 50),
-    3: (H, 'Backtest(631L-635U Hybrid)', 50),
-    4: (H, '回測(631L+00635U VIX RT+BTD)', 55),
-    5: (H, 'Backtest(631L-00635U 60MA乖離II)', 46),
-    6: (W, '回測(631L+Cash VIX RT 2015-)', 38),
-    7: (W, '回測(00713)', 28),
-    8: (W, '回測(00713還原股價)', 31),
-    9: (W, '回測(00713還原股價)', 42),
-    10: (W, 'B&H 2546', 2),
-    11: (W, 'B&H 2546 (還原股價)', 4),
-    13: (B, 'VTS (Strategic Tail Risk)', 40),
-    15: (H, 'Backtest(631L-635U Hybrid III)', 16),
-    16: (H, 'Backtest(631L-635U Hybrid III)', 10),
-    17: (W, 'B&H 2330 (還原股價)', 4),
-    18: (W, 'B&H 0050 (還原股價)', 4),
-    19: (W, '回測(00713還原股價)', 4),
+    1: (H, 'Backtest(631L-635U Hybrid IV)', 53),
+    2: (H, 'Backtest(631L-635U Hybrid III)', 50),
+    3: (H, 'Backtest(631L-635U Hybrid II)', 50),
+    4: (H, 'Backtest(631L-635U Hybrid)', 50),
+    5: (H, '回測(631L+00635U VIX RT+BTD)', 55),
+    6: (H, 'Backtest(631L-00635U 60MA乖離II)', 46),
+    7: (W, '回測(631L+Cash VIX RT 2015-)', 38),
+    8: (W, '回測(00713)', 28),
+    9: (W, '回測(00713還原股價)', 31),
+    10: (W, '回測(00713還原股價)', 42),
+    11: (W, 'B&H 2546', 2),
+    12: (W, 'B&H 2546 (還原股價)', 4),
+    14: (B, 'VTS (Strategic Tail Risk)', 40),
+    16: (H, 'Backtest(631L-635U Hybrid III)', 16),
+    17: (H, 'Backtest(631L-635U Hybrid III)', 10),
+    18: (W, 'B&H 2330 (還原股價)', 4),
+    19: (W, 'B&H 0050 (還原股價)', 4),
+    20: (W, '回測(00713還原股價)', 4),
 }
-# 衍生欄位：12 = SPY×1.3、14 = Tail×1.3、20 = SPY、21 = Cash
+# 衍生欄位：13 = SPY×1.3、15 = Tail×1.3、21 = SPY、22 = Cash
 FIN = 0.025 / 252                     # ×1.3 系列每日融資成本（與既有資料一致）
-BENCH = {1: 15, 2: 17, 3: 18, 4: 19, 5: 20, 6: 13}   # Benchmarks 欄位 -> Strategies 欄位
-NCOL_STRAT = 22                       # Date + 21 欄
+BENCH = {1: 16, 2: 18, 3: 19, 4: 20, 5: 21, 6: 14}   # Benchmarks 欄位 -> Strategies 欄位
+NCOL_STRAT = 23                       # Date + 22 欄
 TOL = 1e-9
 
 
@@ -81,8 +82,8 @@ class Sources:
         return self.close[d] / self.close[self.us[i - 1]] - 1
 
     def tail(self, d):
-        if d in self.v[13]:
-            return self.v[13][d]
+        if d in self.v[14]:
+            return self.v[14][d]
         if d in self.close:
             raise KeyError(f'{d} 美股有開盤但 Barometer 沒有 Strategic Tail Risk 報酬')
         return 0.0                                        # 美股休市
@@ -90,20 +91,20 @@ class Sources:
     def row(self, d):
         r = {}
         for j in SRC:
-            if j == 13:
-                r[13] = self.tail(d)
+            if j == 14:
+                r[14] = self.tail(d)
             else:
                 if d not in self.v[j]:
                     raise KeyError(f'{d} 來源缺少欄{j}（{SRC[j][1]}）')
                 r[j] = self.v[j][d]
-        r[14] = 1.3 * r[13] - FIN
-        r[20] = self.spy(d)
-        r[12] = 1.3 * r[20] - FIN
-        r[21] = 0.0
+        r[15] = 1.3 * r[14] - FIN
+        r[21] = self.spy(d)
+        r[13] = 1.3 * r[21] - FIN
+        r[22] = 0.0
         return r
 
     def latest_common(self):
-        lasts = {'hybrid': max(self.v[1]), 'twn': max(self.v[7]), 'barometer': max(self.v[13]), 'stock(SPY)': self.us[-1]}
+        lasts = {'hybrid': max(self.v[1]), 'twn': max(self.v[8]), 'barometer': max(self.v[14]), 'stock(SPY)': self.us[-1]}
         return min(lasts.values()), lasts
 
 
@@ -129,7 +130,7 @@ def main():
     src = Sources(a)
     cut, lasts = src.latest_common()
     print('各來源最新日：', {k: str(v) for k, v in lasts.items()}, '→ 可更新到', cut)
-    new = sorted((d for d in src.v[2] if last < d <= cut), reverse=True)
+    new = sorted((d for d in src.v[1] if last < d <= cut), reverse=True)
     if not new:
         msg = f'已是最新（目前 {last}；來源最短到 {cut}：{ {k: str(v) for k, v in lasts.items()} }）'
         print(msg)
@@ -144,7 +145,7 @@ def main():
         except KeyError as e:
             bad.append(f'{d}: {e}'); continue
         for j, x in r.items():
-            if j == 21: continue
+            if j == 22: continue
             y = rows[d][j]
             if not isinstance(y, (int, float)) or abs(x - y) > TOL:
                 bad.append(f'{d} 欄{j}: 檔案={y} 來源={x}')
@@ -227,7 +228,7 @@ def main():
             assert abs(B_['Strategies'].cell(2 + k, j + 1).value - x) < 1e-12
     msg = (f'已補 {n} 個交易日：{new[-1]} ~ {new[0]}（原最新 {last}）\n'
            f'各來源最新日：{ {k: str(v) for k, v in lasts.items()} }\n'
-           + ''.join(f'  {d}  Hybrid III {newvals[d][1]:+.2%}  VIX+BTD {newvals[d][4]:+.2%}  Tail {newvals[d][13]:+.2%}  SPY {newvals[d][20]:+.2%}\n' for d in new))
+           + ''.join(f'  {d}  Hybrid IV {newvals[d][1]:+.2%}  Hybrid III {newvals[d][2]:+.2%}  Tail {newvals[d][14]:+.2%}  SPY {newvals[d][21]:+.2%}\n' for d in new))
     print(msg)
     if a.summary: open(a.summary, 'w', encoding='utf8').write(msg)
     return 0
