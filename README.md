@@ -79,3 +79,25 @@ A: 通常是 `multi_strategy_data.xlsx` 沒有跟 `index.html` 放在同一層�
 **Q: 可以用自訂網域嗎？**
 A: 可以，在同一個 Settings → Pages 頁面的 Custom domain 欄位設定，並依指示
 到你的網域商那邊加一筆 DNS 紀錄即可，之後網站網址就會變成你的網域。
+
+
+---
+
+## 每週自動更新資料
+
+`.github/workflows/weekly-update-data.yml` 每週六 12:00（台北）執行 `scripts/update_multi_strategy_data.py`，
+把 `multi_strategy_data.xlsx` 補到各來源「都已有資料」的最新交易日，驗證通過後直接 commit 到 `main`（Pages 隨之更新）。
+
+| 來源 repo（私有） | 提供的欄位 |
+| --- | --- |
+| backtest-weekly-update `data` 分支 · Hybrid 檔 | Hybrid III / II / Hybrid、VIX Rotation+BTD、60MA+BIAS、B&H 00631L / 00635U |
+| backtest-weekly-update `data` 分支 · TWN VIX 檔 | 00631L/Cash、00713 系列、2546、B&H 2330 / 0050 / 00713 |
+| volatility-thermometer-model `main` | Strategic Tail Risk（×1.3 為 1.3×報酬 − 2.5%/252） |
+| stock-data-collection `data` 分支 | SPY 收盤價 → B&H SPY、SPY 1.3x |
+
+- 各來源更新進度不同，新增日期取「各來源最新日的最小值」；晚到的來源只會讓當週少補幾天，下週自動補上。
+- 只在最上方插入新列，既有儲存格（含 T 欄 RANDBETWEEN 公式快取值）逐字不動。
+- 寫入前會拿目前檔案最近 10 列重算驗證各欄來源對照；對不上就中止、不 commit（workflow 顯示失敗）。
+- **一次性設定**：本 repo Settings → Secrets and variables → Actions 新增 `SOURCE_REPOS_TOKEN`（fine-grained PAT，
+  對上述 3 個 repo 授權 Contents: Read-only）。第一次建議用 Actions → weekly-update-data → Run workflow（dry_run=true）
+  檢查 artifact，確認沒問題再讓排程自動 commit。
