@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GK 提領 SOP</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+TC:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0E1116; --panel:#161A21; --panel2:#1D222B; --border:#293040;
+    --text:#E7EAEE; --dim:#8B93A3; --faint:#5B6472;
+    --accent:#C9805F; --accent-soft:rgba(201,128,95,.14);
+    --ok:#45C4A0; --warn:#D9A54B; --bad:#E8685E; --blue:#5B9BD9;
+    --mono:'IBM Plex Mono',ui-monospace,monospace;
+    --sans:'IBM Plex Sans TC','IBM Plex Sans',system-ui,-apple-system,'Noto Sans TC',sans-serif;
+  }
+  @media (prefers-color-scheme: light){
+    :root:not([data-theme="dark"]){
+      --bg:#F6F4F1; --panel:#FFFFFF; --panel2:#F0ECE7; --border:#DDD6CD;
+      --text:#23201C; --dim:#6B645B; --faint:#9A9288;
+      --accent:#B0603F; --accent-soft:rgba(176,96,63,.10);
+      --ok:#1F8A6B; --warn:#A8730F; --bad:#C2453B; --blue:#2F6FB0;
+    }
+  }
+  :root[data-theme="light"]{
+    --bg:#F6F4F1; --panel:#FFFFFF; --panel2:#F0ECE7; --border:#DDD6CD;
+    --text:#23201C; --dim:#6B645B; --faint:#9A9288;
+    --accent:#B0603F; --accent-soft:rgba(176,96,63,.10);
+    --ok:#1F8A6B; --warn:#A8730F; --bad:#C2453B; --blue:#2F6FB0;
+  }
+  *{box-sizing:border-box;}
+  html{-webkit-text-size-adjust:100%;}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:var(--sans);font-size:15px;line-height:1.65;}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 16px;}
+  button,input,select{font-family:inherit;font-size:inherit;color:inherit;}
+
+  /* header */
+  .top{border-bottom:1px solid var(--border);background:var(--bg);position:sticky;top:0;z-index:20;}
+  .top-in{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;padding-top:14px;padding-bottom:10px;}
+  .mark{font-family:var(--mono);font-size:11px;letter-spacing:.14em;color:var(--accent);}
+  h1{font-size:19px;margin:0;font-weight:600;line-height:1.35;}
+  .ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;}
+  .seg{display:inline-flex;border:1px solid var(--border);border-radius:7px;overflow:hidden;background:var(--panel);}
+  .seg button{border:0;background:transparent;padding:6px 14px;cursor:pointer;color:var(--dim);font-weight:500;}
+  .seg button.on{background:var(--accent);color:#fff;}
+  .ghost{border:1px solid var(--border);background:var(--panel);border-radius:7px;padding:6px 12px;cursor:pointer;color:var(--dim);}
+  .ghost:hover{border-color:var(--accent);color:var(--text);}
+  .tabs{display:flex;gap:2px;overflow-x:auto;padding-bottom:0;scrollbar-width:thin;}
+  .tabs button{border:0;border-bottom:2px solid transparent;background:transparent;padding:9px 14px;cursor:pointer;color:var(--dim);white-space:nowrap;font-weight:500;}
+  .tabs button.on{color:var(--text);border-bottom-color:var(--accent);}
+
+  main{padding:22px 0 80px;}
+  .panel[hidden]{display:none;}
+  h2{font-size:17px;margin:28px 0 10px;font-weight:600;}
+  h2:first-child{margin-top:0;}
+  h3{font-size:14.5px;margin:18px 0 6px;font-weight:600;color:var(--accent);}
+  p{margin:6px 0;}
+  .sub{color:var(--dim);font-size:13.5px;}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:16px 18px;margin:12px 0;}
+  .grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));}
+  .kpi{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:12px 14px;}
+  .kpi .k{font-size:12px;color:var(--dim);}
+  .kpi .v{font-family:var(--mono);font-size:19px;font-weight:600;margin-top:2px;overflow-wrap:anywhere;}
+  .kpi .n{font-size:12px;color:var(--faint);margin-top:2px;}
+  .kpi.warn .v{color:var(--warn);} .kpi.bad .v{color:var(--bad);} .kpi.ok .v{color:var(--ok);}
+  .fields{display:grid;gap:12px 16px;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));}
+  label.f{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--dim);}
+  input[type=number],input[type=text],input[type=date],select{
+    background:var(--panel2);border:1px solid var(--border);border-radius:6px;padding:7px 9px;color:var(--text);width:100%;min-width:0;
+  }
+  input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px;}
+  .note{border-left:3px solid var(--accent);background:var(--accent-soft);padding:9px 13px;border-radius:0 8px 8px 0;margin:12px 0;font-size:13.5px;}
+  .note.warn{border-left-color:var(--warn);background:rgba(217,165,75,.12);}
+  .note.bad{border-left-color:var(--bad);background:rgba(232,104,94,.12);}
+  .tag{display:inline-block;font-family:var(--mono);font-size:11.5px;padding:1px 7px;border-radius:99px;border:1px solid var(--border);color:var(--dim);}
+  .tag.cap{color:var(--warn);border-color:var(--warn);} .tag.pros{color:var(--ok);border-color:var(--ok);}
+  .tag.bad{color:var(--bad);border-color:var(--bad);} .tag.base{color:var(--dim);}
+  code,.mono{font-family:var(--mono);font-size:.92em;}
+  code{background:var(--panel2);padding:1px 6px;border-radius:4px;overflow-wrap:anywhere;}
+
+  .tbl-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:10px;background:var(--panel);}
+  table{border-collapse:collapse;width:100%;font-size:13.5px;}
+  th,td{padding:8px 10px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top;}
+  th{font-size:12px;color:var(--dim);font-weight:600;background:var(--panel2);white-space:nowrap;}
+  tr:last-child td{border-bottom:0;}
+  td.num,th.num{text-align:right;font-family:var(--mono);white-space:nowrap;}
+  td input{padding:5px 7px;}
+  .neg{color:var(--bad);} .pos{color:var(--ok);}
+  .row-actions{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;}
+  .btn{border:1px solid var(--accent);background:var(--accent);color:#fff;border-radius:7px;padding:7px 14px;cursor:pointer;font-weight:500;}
+  .btn.sec{background:transparent;color:var(--accent);}
+  .btn.sm{padding:3px 9px;font-size:12.5px;}
+
+  /* SOP steps */
+  .steps{list-style:none;margin:8px 0;padding:0;counter-reset:s;}
+  .steps li{counter-increment:s;position:relative;padding:10px 12px 10px 46px;background:var(--panel);border:1px solid var(--border);border-radius:9px;margin:8px 0;}
+  .steps li::before{content:counter(s);position:absolute;left:12px;top:10px;width:24px;height:24px;border-radius:50%;background:var(--accent-soft);color:var(--accent);font-family:var(--mono);font-weight:600;font-size:13px;display:flex;align-items:center;justify-content:center;}
+  .steps li b{font-weight:600;}
+  .steps li .why{display:block;color:var(--dim);font-size:13px;margin-top:2px;}
+  .chk{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px dashed var(--border);}
+  .chk:last-child{border-bottom:0;}
+  .chk input{margin-top:5px;width:17px;height:17px;accent-color:var(--accent);flex:none;}
+  .chk.done span{color:var(--faint);text-decoration:line-through;}
+  .cal{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;}
+  .cal span{font-family:var(--mono);font-size:12.5px;padding:3px 10px;border-radius:6px;background:var(--accent-soft);color:var(--accent);}
+  svg.chart{width:100%;height:auto;display:block;}
+  .legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12.5px;color:var(--dim);margin-top:6px;}
+  .legend i{display:inline-block;width:18px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px;}
+
+  @media (max-width:600px){ h1{font-size:17px;} .kpi .v{font-size:17px;} }
+  @media print{
+    .top .ctl,.tabs,.row-actions,.btn,.ghost{display:none !important;}
+    .top{position:static;border:0;}
+    body{background:#fff;color:#000;} .card,.kpi,.steps li,.tbl-wrap{border-color:#bbb;background:#fff;}
+    .panel[hidden]{display:none;}
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-in">
+    <div>
+      <div class="mark">GK WITHDRAWAL SOP</div>
+      <h1>GK 護欄動態提領 操作 SOP</h1>
+    </div>
+    <div class="ctl">
+      <div class="seg" id="freqSeg" role="group" aria-label="提領頻率">
+        <button data-f="1">年領</button><button data-f="4">季領</button><button data-f="12">月領</button>
+      </div>
+      <button class="ghost" id="themeBtn" type="button">切換明暗</button>
+      <button class="ghost" id="printBtn" type="button">列印本頁</button>
+    </div>
+  </div>
+  <nav class="wrap tabs" id="tabs" aria-label="分頁">
+    <button data-tab="setup">① 參數設定</button>
+    <button data-tab="sop">② SOP 流程</button>
+    <button data-tab="ledger">③ 提領紀錄</button>
+    <button data-tab="budget">④ 支出預算</button>
+    <button data-tab="ref">⑤ 規則附錄</button>
+  </nav>
+</header>
+
+<main class="wrap">
+
+<!-- ============ ① 設定 ============ -->
+<section class="panel" id="tab-setup" hidden>
+  <h2>參數設定</h2>
+  <p class="sub">預設值與回測平台側欄「GK 護欄動態提領」相同。這裡改的數字會同步套用到 SOP 範例、提領紀錄與預算規劃；資料只存在你的瀏覽器（localStorage），不會上傳。</p>
+  <div class="card">
+    <div class="fields">
+      <label class="f">初始資產 P₀（萬元）<input type="number" id="s_P0" step="100" min="1"></label>
+      <label class="f">初始提領率 w₀（%／年）<input type="number" id="s_w0" step="0.1" min="0.1"></label>
+      <label class="f">通膨率（%／年）<input type="number" id="s_infl" step="0.1"></label>
+      <label class="f">規劃年數（年）<input type="number" id="s_years" step="1" min="1" max="50"></label>
+    </div>
+    <details style="margin-top:14px">
+      <summary style="cursor:pointer;color:var(--dim)">進階：護欄參數（平台固定值，除非你刻意要偏離回測設定，否則請維持預設）</summary>
+      <div class="fields" style="margin-top:12px">
+        <label class="f">上護欄倍數（資本保全）<input type="number" id="s_upper" step="0.05"></label>
+        <label class="f">下護欄倍數（繁榮法則）<input type="number" id="s_lower" step="0.05"></label>
+        <label class="f">調整幅度（%）<input type="number" id="s_step" step="1"></label>
+        <label class="f">破產警戒線（占 P₀ %）<input type="number" id="s_ruin" step="5"></label>
+      </div>
+    </details>
+  </div>
+  <div class="note warn" id="setupWarn" hidden></div>
+  <h2>依你的設定算出的關鍵數字</h2>
+  <div class="grid" id="setupKpis"></div>
+  <div class="note">
+    <b>提領頻率</b>用頁面右上角的「年領／季領／月領」切換，三種版本的 SOP、紀錄表與預算對照會一起切換。若想比較三種頻率的破產率，可到回測平台側欄切換「提領頻率」後重新執行，再看 GK 分頁。
+  </div>
+</section>
+
+<!-- ============ ② SOP ============ -->
+<section class="panel" id="tab-sop" hidden>
+  <div id="sopBody"></div>
+</section>
+
+<!-- ============ ③ 提領紀錄 ============ -->
+<section class="panel" id="tab-ledger" hidden>
+  <h2>提領紀錄與每期試算</h2>
+  <p class="sub" id="ledgerIntro"></p>
+  <div class="row-actions">
+    <button class="btn" id="addRowBtn" type="button">＋ 新增一期</button>
+    <button class="btn sec" id="delRowBtn" type="button">刪除最後一期</button>
+    <button class="btn sec" id="csvBtn" type="button">匯出 CSV</button>
+    <button class="btn sec" id="clearLedgerBtn" type="button">清空此頻率紀錄</button>
+  </div>
+  <div class="tbl-wrap"><table id="ledgerTbl">
+    <thead><tr>
+      <th>#</th><th>年／期</th><th>日期</th><th class="num">提領前資產（萬）</th><th class="num">上年度投資報酬（%）</th>
+      <th class="num">年度基準 T（萬）</th><th class="num">每期基準（萬）</th><th class="num">年化提領率</th>
+      <th>規則</th><th class="num">本期提領（萬）</th><th class="num">提領後資產（萬）</th>
+    </tr></thead>
+    <tbody id="ledgerBody"></tbody>
+  </table></div>
+  <div class="note" id="ledgerHint"></div>
+  <h2>目前決策門檻</h2>
+  <p class="sub" id="thrIntro"></p>
+  <div class="grid" id="thrKpis"></div>
+  <h2>資產水位情境表</h2>
+  <p class="sub">假設期初資產落在下列水位（相對 P₀），依目前年度基準 T 會觸發哪條護欄、本期該提多少。可在提領日前預先演練。</p>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th class="num">相對 P₀</th><th class="num">期初資產（萬）</th><th class="num">年化提領率</th><th>規則</th><th class="num">本期提領（萬）</th><th class="num">相對基準</th></tr></thead>
+    <tbody id="scenBody"></tbody>
+  </table></div>
+</section>
+
+<!-- ============ ④ 預算 ============ -->
+<section class="panel" id="tab-budget" hidden>
+  <h2>支出預算規劃</h2>
+  <p class="sub">把生活支出分成「必要」與「彈性」，與 GK 的提領額對照：看第一年夠不夠、碰到資本保全（−調整幅度）時必要支出還有沒有被覆蓋、以及通膨之後缺口怎麼走。表中數字是<b>範例</b>，請改成自己的（金額單位：新台幣元）。</p>
+  <div class="row-actions">
+    <button class="btn" id="addBudgetBtn" type="button">＋ 新增項目</button>
+    <button class="btn sec" id="clearBudgetBtn" type="button">清空範例</button>
+  </div>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>項目</th><th class="num">金額（元）</th><th>週期</th><th>性質</th><th class="num">年化金額（元）</th><th></th></tr></thead>
+    <tbody id="budgetBody"></tbody>
+  </table></div>
+  <div class="card">
+    <div class="fields">
+      <label class="f">預算通膨率（%／年；留空＝沿用設定頁通膨率）<input type="number" id="b_infl" step="0.1" placeholder="沿用"></label>
+      <label class="f">緊急預備金（月數）<input type="number" id="b_buf" step="1" min="0"></label>
+    </div>
+  </div>
+  <h3>預算 vs GK 提領額（第 1 年）</h3>
+  <div class="grid" id="budgetKpis"></div>
+  <div class="note" id="budgetVerdict"></div>
+  <h3>每期資金安排</h3>
+  <div class="tbl-wrap"><table><tbody id="periodPlan"></tbody></table></div>
+  <h2>多年度對照</h2>
+  <p class="sub">假設投資報酬每年都不為負（年年做通膨調整）。若想看「某年度因前一年虧損而跳過通膨調整」的影響，勾選該年度的「跳過」欄。下限情境＝GK 資本保全時的提領額（T×(1−調整幅度)），用來檢查最壞護欄下必要支出夠不夠。</p>
+  <div class="tbl-wrap"><table id="projTbl">
+    <thead><tr><th>年度</th><th>跳過通膨</th><th class="num">預算總額（萬）</th><th class="num">必要支出（萬）</th><th class="num">GK 目標 T（萬）</th><th class="num">資本保全下限（萬）</th><th class="num">T − 預算</th><th class="num">下限 − 必要</th></tr></thead>
+    <tbody id="projBody"></tbody>
+  </table></div>
+  <div class="card"><svg class="chart" id="projChart" viewBox="0 0 720 280" role="img" aria-label="預算與 GK 提領額對照折線圖"></svg>
+    <div class="legend">
+      <span><i style="background:var(--accent)"></i>預算總額</span>
+      <span><i style="background:var(--blue)"></i>必要支出</span>
+      <span><i style="background:var(--ok)"></i>GK 目標 T</span>
+      <span><i style="background:var(--warn)"></i>資本保全下限</span>
+    </div>
+  </div>
+</section>
+
+<!-- ============ ⑤ 附錄 ============ -->
+<section class="panel" id="tab-ref" hidden>
+  <div id="refBody"></div>
+</section>
+
+</main>
+
+<script>
+/*CORE-START*/
+/* 與回測平台 runGKWithdrawal 逐項對應的純計算核心（單位不限，只要全程一致） */
+function gkYearTarget(prevT, y, prevRet, P){
+  if(y===1) return {T:P.P0*P.w0, rule:'初始提領', ok:true};
+  if(prevRet===null || prevRet===undefined || isNaN(prevRet)) return {T:prevT, rule:'待填上年度報酬', ok:false};
+  if(prevRet<0) return {T:prevT, rule:'跳過通膨(前一年負報酬)', ok:true};
+  return {T:prevT*(1+P.infl), rule:'通膨調整', ok:true};
+}
+function gkPeriod(T, A, n, P){
+  const base=T/n, ruinValue=P.P0*P.ruin;
+  if(A<ruinValue) return {ruined:true, base, awr:(A>0? T/A : Infinity), w:0, guard:''};
+  const awr=(base/A)*n;
+  let w=base, guard='';
+  if(awr>(P.w0*P.upper) && A<P.P0){ w=base*(1-P.step); guard='cap'; }
+  else if(awr<(P.w0*P.lower)){ w=base*(1+P.step); guard='pros'; }
+  w=Math.min(w, A);
+  return {ruined:false, base, awr, w, guard};
+}
+function gkThresholds(T, P){
+  return { cap:Math.min(P.P0, T/(P.w0*P.upper)), pros:T/(P.w0*P.lower), ruin:P.P0*P.ruin };
+}
+function gkLedger(rows, n, P){
+  const out=[]; let T=P.P0*P.w0, yRule='', ruined=false, blocked=false;
+  rows.forEach((r,i)=>{
+    const y=Math.floor(i/n)+1, p=(i%n)+1;
+    const o={y,p,status:'ok'};
+    const A=(r.A===''||r.A===null||r.A===undefined)? NaN : Number(r.A);
+    if(blocked || isNaN(A)){ o.status='blocked'; blocked=true; out.push(o); return; }
+    if(p===1){
+      const prev=(r.prev===''||r.prev===null||r.prev===undefined)? null : Number(r.prev)/100;
+      const g=gkYearTarget(T,y,prev,P);
+      if(!g.ok){ o.status='needPrev'; blocked=true; out.push(o); return; }
+      T=g.T; yRule=g.rule;
+    }
+    o.A=A; o.T=T; o.yRule=yRule;
+    if(ruined){ Object.assign(o,{status:'ruined',base:T/n,awr:T/A,w:0,guard:'',after:A}); out.push(o); return; }
+    const g=gkPeriod(T,A,n,P);
+    if(g.ruined) ruined=true;
+    Object.assign(o,{status:g.ruined?'ruined':'ok', base:g.base, awr:g.awr, w:g.w, guard:g.guard, after:A-g.w});
+    out.push(o);
+  });
+  return out;
+}
+/* 上年度報酬估算（Modified Dietz，提領假設在每期期初）：y>=2 的第 1 期使用 */
+function gkEstPrevReturn(rows, outs, n, y){
+  const s0=(y-2)*n, e0=(y-1)*n;
+  if(rows.length<=e0) return null;
+  const start=Number(rows[s0].A), end=Number(rows[e0].A);
+  if(isNaN(start)||isNaN(end)) return null;
+  let W=0; for(let j=s0;j<e0;j++){ if(!outs[j]||outs[j].w===undefined) return null; W+=outs[j].w; }
+  const denom=start-(W/n)*(n+1)/2;
+  if(denom<=0) return null;
+  return (end+W-start)/denom;
+}
+/*CORE-END*/
+
+/* ================= 狀態與儲存 ================= */
+const KEY='gkSop.v1';
+const DEF_BUDGET=[
+  {name:'居住（房租／管理費）',amt:25000,per:'m',kind:'need'},
+  {name:'飲食',amt:18000,per:'m',kind:'need'},
+  {name:'交通',amt:6000,per:'m',kind:'need'},
+  {name:'水電瓦斯通訊',amt:5000,per:'m',kind:'need'},
+  {name:'醫療保健（含健保）',amt:4000,per:'m',kind:'need'},
+  {name:'保險費（年繳）',amt:60000,per:'y',kind:'need'},
+  {name:'稅負（所得稅／補充保費）',amt:80000,per:'y',kind:'need'},
+  {name:'休閒娛樂',amt:8000,per:'m',kind:'flex'},
+  {name:'旅遊',amt:120000,per:'y',kind:'flex'},
+  {name:'家庭／人情',amt:4000,per:'m',kind:'flex'},
+  {name:'其他雜支',amt:5000,per:'m',kind:'flex'}
+];
+let S={P0:2000,w0:5,infl:2.5,years:10,freq:1,upper:1.2,lower:0.8,step:10,ruin:50,
+       binfl:'',buf:6,ledger:{1:[],4:[],12:[]},budget:DEF_BUDGET.map(x=>({...x})),skips:{},tab:'setup',theme:''};
+try{ const raw=localStorage.getItem(KEY); if(raw){ const o=JSON.parse(raw); S=Object.assign(S,o); S.ledger=Object.assign({1:[],4:[],12:[]},o.ledger||{}); } }catch(e){}
+function save(){ try{ localStorage.setItem(KEY,JSON.stringify(S)); }catch(e){} }
+
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const f2=(x,d=2)=> (x===null||x===undefined||isNaN(x)||!isFinite(x))? '—' : Number(x).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+const pc=(x,d=2)=> (x===null||x===undefined||isNaN(x)||!isFinite(x))? '—' : (x*100).toFixed(d)+'%';
+const FN={1:'年領',4:'季領',12:'月領'};
+function P(){ return {P0:+S.P0||0, w0:(+S.w0||0)/100, infl:(+S.infl||0)/100, upper:+S.upper||1.2, lower:+S.lower||0.8, step:(+S.step||0)/100, ruin:(+S.ruin||0)/100}; }
+function nF(){ return +S.freq||1; }
+function guardTag(g){ return g==='cap'? `<span class="tag cap">資本保全 −${f2(S.step,0)}%</span>` : g==='pros'? `<span class="tag pros">繁榮法則 +${f2(S.step,0)}%</span>` : `<span class="tag base">依基準</span>`; }
+function guardText(g){ return g==='cap'? `資本保全(-${f2(S.step,0)}%)` : g==='pros'? `繁榮法則(+${f2(S.step,0)}%)` : '依基準'; }
+function kpi(k,v,n,cls){ return `<div class="kpi ${cls||''}"><div class="k">${k}</div><div class="v">${v}</div>${n?`<div class="n">${n}</div>`:''}</div>`; }
+
+/* ================= 分頁 / 頻率 / 主題 ================= */
+function showTab(t){
+  S.tab=t; save();
+  document.querySelectorAll('.panel').forEach(p=>p.hidden = (p.id!=='tab-'+t));
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on', b.dataset.tab===t));
+  window.scrollTo({top:0});
+}
+document.querySelectorAll('#tabs button').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tab)));
+document.querySelectorAll('#freqSeg button').forEach(b=>b.addEventListener('click',()=>{ S.freq=+b.dataset.f; save(); renderAll(); }));
+function applyTheme(){ if(S.theme) document.documentElement.setAttribute('data-theme',S.theme); else document.documentElement.removeAttribute('data-theme'); }
+$('themeBtn').addEventListener('click',()=>{
+  const cur = S.theme || (matchMedia('(prefers-color-scheme: light)').matches ? 'light':'dark');
+  S.theme = cur==='light' ? 'dark' : 'light'; applyTheme(); save();
+});
+$('printBtn').addEventListener('click',()=>{ try{ window.print(); }catch(e){} });
+
+/* ================= ① 設定 ================= */
+const SET_IDS=['P0','w0','infl','years','upper','lower','step','ruin'];
+SET_IDS.forEach(k=>{
+  const el=$('s_'+k); el.value=S[k];
+  el.addEventListener('input',()=>{ S[k]=el.value===''? '' : +el.value; save(); renderAll(true); });
+});
+function renderSetup(){
+  const p=P(), n=nF(), T=p.P0*p.w0;
+  const warn=[];
+  if(!(p.P0>0)) warn.push('初始資產需大於 0。');
+  if(!(p.w0>0)) warn.push('初始提領率需大於 0。');
+  if(p.lower>=p.upper) warn.push('下護欄倍數應小於上護欄倍數。');
+  if(p.w0>0.07) warn.push('初始提領率偏高（'+pc(p.w0,1)+'），請先到回測平台確認破產率可接受。');
+  const w=$('setupWarn'); w.hidden=!warn.length; w.innerHTML=warn.join('<br>');
+  $('setupKpis').innerHTML=[
+    kpi('初始年提領額 T₁',f2(T)+' 萬','= P₀ × w₀'),
+    kpi(FN[n]+'每期基準提領',f2(T/n)+' 萬','= T ÷ '+n+'（共 '+n+' 次／年）'),
+    kpi('上護欄提領率',pc(p.w0*p.upper,2),'年化提領率高於此且資產低於 P₀ → 本期 −'+f2(S.step,0)+'%'),
+    kpi('下護欄提領率',pc(p.w0*p.lower,2),'年化提領率低於此 → 本期 +'+f2(S.step,0)+'%'),
+    kpi('第 1 年資本保全啟動資產線',f2(gkThresholds(T,p).cap)+' 萬','資產低於此值（且低於 P₀）觸發'),
+    kpi('第 1 年繁榮法則啟動資產線',f2(gkThresholds(T,p).pros)+' 萬','資產高於此值觸發'),
+    kpi('破產警戒線',f2(p.P0*p.ruin)+' 萬','資產低於此值 → 停止提領並檢討','bad')
+  ].join('');
+}
+
+/* ================= ② SOP ================= */
+const chkState={};
+function renderSop(){
+  const p=P(), n=nF(), T=p.P0*p.w0, th=gkThresholds(T,p);
+  const nm=FN[n];
+  const cal = n===1 ? ['每年 1 次：年初第一個交易日'] :
+              n===4 ? ['1 月','4 月','7 月','10 月'].map(m=>m+'第一個交易日') :
+                      Array.from({length:12},(_,i)=>(i+1)+' 月第一個交易日');
+  const exA=p.P0*0.75, ex=gkPeriod(T,exA,n,p);
+  const cashMonths = 12/n;
+  const sameFormula = `年化提領率 = (每期基準 ÷ 提領前資產) × ${n} = T ÷ 提領前資產`;
+  const items=[
+    `取得<b>提領前</b>投資組合總市值 A（只算投資部位，不含生活費帳戶與緊急預備金）`,
+    `若 A < ${f2(p.P0*p.ruin)} 萬（P₀ 的 ${f2(S.ruin,0)}%）→ 停止提領，改走「異常處理」`,
+    `每期基準 = T ÷ ${n} = ${f2(T/n)} 萬（第 1 年；之後 T 會變動）`,
+    `${sameFormula}`,
+    `年化提領率 > ${pc(p.w0*p.upper)} <b>且</b> A < P₀（${f2(p.P0)} 萬）→ 本期 = 基準 × ${f2(1-p.step,2)}；否則若年化提領率 < ${pc(p.w0*p.lower)} → 本期 = 基準 × ${f2(1+p.step,2)}；其餘 = 基準`,
+    `本期提領不得超過 A；護欄只改<b>這一期</b>，年度基準 T 不動`,
+    `依你的賣出順序（例如依 MPT 目標權重比例賣出，或優先賣超配部位）賣出相同金額，轉入生活費帳戶`,
+    `在「③ 提領紀錄」新增一列：日期、提領前資產 A；年初那一期另填上年度投資報酬`
+  ];
+  const chk = chkState[n] || (chkState[n]=items.map(()=>false));
+  const chkHtml = items.map((t,i)=>`<label class="chk ${chk[i]?'done':''}"><input type="checkbox" data-i="${i}" ${chk[i]?'checked':''}><span>${t}</span></label>`).join('');
+
+  $('sopBody').innerHTML = `
+  <h2>${nm}版 SOP（每年 ${n} 次）</h2>
+  <p class="sub">下列數字依「① 參數設定」即時換算：P₀ = ${f2(p.P0)} 萬、w₀ = ${pc(p.w0,1)}、通膨 ${pc(p.infl,1)}。流程與回測平台 GK 分頁的模擬邏輯一致。</p>
+  <div class="cal">${cal.map(c=>`<span>${c}</span>`).join('')}</div>
+
+  <h3>階段 0｜開始提領前（一次性）</h3>
+  <ol class="steps">
+    <li><b>鎖定基準 P₀</b>：記下開始提領當天的投資組合總市值與日期。P₀ 之後永遠不改，資本保全以它為比較基準。</li>
+    <li><b>決定 w₀ 並算出 T₁</b>：T₁ = P₀ × w₀ = ${f2(T)} 萬／年。<span class="why">w₀ 建議先用回測平台跑 GK 壓力測試，看破產率與 PR0.1 悲觀情境能不能接受再定案。</span></li>
+    <li><b>寫下護欄</b>：上護欄 ${pc(p.w0*p.upper)}、下護欄 ${pc(p.w0*p.lower)}、調整幅度 ${f2(S.step,0)}%、破產警戒線 ${f2(p.P0*p.ruin)} 萬。貼在顯眼處，之後不臨時改。</li>
+    <li><b>設定提領日與現金水位</b>：${nm}，提領日為上方日曆。每次提領的錢轉入「生活費帳戶」，帳戶水位至少要撐到下一次提領（約 ${f2(cashMonths,0)} 個月生活費）。</li>
+    <li><b>另備緊急預備金</b>：與 GK 提領額分開存放，月數見「④ 支出預算」。</li>
+    <li><b>建立紀錄表</b>：用「③ 提領紀錄」，每期留存提領前市值與實際提領額（可匯出 CSV 備份）。</li>
+  </ol>
+
+  <h3>階段 1｜年度檢視（每年第 1 次提領之前）</h3>
+  <ol class="steps">
+    <li><b>第 1 年</b>：T = T₁ = ${f2(T)} 萬，不做通膨調整，直接進階段 2。</li>
+    <li><b>第 2 年起，先算上年度投資報酬 r</b>（不含提領的市場報酬）。<span class="why">在「③ 提領紀錄」年初那一列按「試算」，會用 Modified Dietz 以該年度各期資產與提領額估算；你也可以用券商或績效報表的時間加權報酬直接填入。</span></li>
+    <li><b>判斷</b>：r &lt; 0 → <span class="tag">跳過通膨</span> T 維持不變；r ≥ 0 → <span class="tag">通膨調整</span> T = T × (1 + ${pc(p.infl,1)})。</li>
+    <li><b>寫下新的 T</b>，並重算本年度的兩條資產線（見③頁「目前決策門檻」）。</li>
+  </ol>
+
+  <h3>階段 2｜每期執行清單（${nm}，每年 ${n} 次）</h3>
+  <div class="card">
+    ${chkHtml}
+    <div class="row-actions"><button class="btn sec sm" id="chkReset" type="button">清除勾選（下一期用）</button></div>
+  </div>
+  <div class="note"><b>試算範例</b>：假設第 1 年某次提領日，A = ${f2(exA)} 萬（P₀ 的 75%）。每期基準 ${f2(T/n)} 萬，年化提領率 ${pc(ex.awr)}，
+    ${ex.ruined? '低於破產警戒線，停止提領。' : '判定為 '+guardTag(ex.guard)+'，本期提領 <b>'+f2(ex.w)+' 萬</b>。'}</div>
+  <div class="note ${n===1?'':'warn'}">${
+    n===1 ? `<b>年領特性</b>：一年只做一次判斷，年度內市場怎麼走都不再調整；提領後這筆錢要放在生活費帳戶撐滿 12 個月，現金部位最大。`
+    : n===4 ? `<b>季領特性</b>：每季重新用最新資產判斷一次護欄，年度基準 T 與年領相同，只是拆成 4 份；每季需要做估值與賣出，生活費帳戶只需撐約 3 個月。`
+    : `<b>月領特性</b>：每月都重新判斷護欄，對市場變動反應最快，也最容易因短期波動頻繁觸發；每月要估值與賣出，作業量最大，生活費帳戶只需撐約 1 個月。`}</div>
+
+  <h3>階段 3｜年底結算</h3>
+  <ol class="steps">
+    <li><b>年度對帳</b>：加總本年度實際提領額，與「④ 支出預算」的年度預算對照，記下盈餘或缺口。</li>
+    <li><b>記下年末資產</b>：即下一年度第 1 次提領前的 A，用來估算本年度投資報酬 r。</li>
+    <li><b>檢視護欄觸發次數</b>：本年度資本保全或繁榮法則各觸發幾次；連續兩年以上觸發資本保全 → 啟動檢討。</li>
+  </ol>
+
+  <h3>階段 4｜異常與例外處理</h3>
+  <ol class="steps">
+    <li><b>資產跌破警戒線（${f2(p.P0*p.ruin)} 萬）</b>：依 GK 規則停止提領。實務上要立刻檢討：縮減彈性支出、評估其他收入、重新評估配置，不要硬撐。</li>
+    <li><b>連續資本保全</b>：代表資產長期低於 P₀ 且提領率偏高；先砍彈性支出，必要支出由預算頁的「下限 − 必要」檢查是否仍被覆蓋。</li>
+    <li><b>連續繁榮法則</b>：資產大幅成長，提領率已低於下護欄；可以用得更自在，但建議把多領的部分先放入預備金，不要直接拉高生活水平。</li>
+    <li><b>漏做一期</b>：下一次提領日照常用「當時」的資產判斷，不要補算過去，也不要一次補領兩期。</li>
+  </ol>
+
+  <h3>三種頻率對照</h3>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th></th><th>年領</th><th>季領</th><th>月領</th></tr></thead>
+    <tbody>
+      <tr><td>每年提領次數</td><td>1</td><td>4</td><td>12</td></tr>
+      <tr><td>每期基準（T=${f2(T)} 萬）</td><td class="num">${f2(T)}</td><td class="num">${f2(T/4)}</td><td class="num">${f2(T/12)}</td></tr>
+      <tr><td>護欄檢查頻率</td><td>每年 1 次</td><td>每季 1 次</td><td>每月 1 次</td></tr>
+      <tr><td>通膨調整時點</td><td colspan="3">三種版本相同：每年第 1 次提領前，依上年度報酬決定</td></tr>
+      <tr><td>生活費帳戶需撐</td><td>約 12 個月</td><td>約 3 個月</td><td>約 1 個月</td></tr>
+      <tr><td>年度內的反應速度</td><td>無（要等隔年）</td><td>中</td><td>最快，但也最容易受短期波動影響</td></tr>
+      <tr><td>作業量</td><td>最少</td><td>中</td><td>最多</td></tr>
+    </tbody>
+  </table></div>`;
+  document.querySelectorAll('#sopBody .chk input').forEach(cb=>cb.addEventListener('change',()=>{
+    chk[+cb.dataset.i]=cb.checked; cb.closest('.chk').classList.toggle('done',cb.checked);
+  }));
+  const rs=$('chkReset'); if(rs) rs.addEventListener('click',()=>{ chkState[n]=items.map(()=>false); renderSop(); });
+}
+
+/* ================= ③ 提領紀錄 ================= */
+function rowsNow(){ return S.ledger[nF()]; }
+function renderLedger(){
+  const n=nF(), rows=rowsNow();
+  $('ledgerIntro').textContent = nm_intro();
+  const tb=$('ledgerBody'); tb.innerHTML='';
+  rows.forEach((r,i)=>{
+    const y=Math.floor(i/n)+1, p=(i%n)+1, needPrev=(p===1&&y>=2);
+    const tr=document.createElement('tr'); tr.dataset.i=i;
+    tr.innerHTML = `
+      <td class="num">${i+1}</td>
+      <td>第 ${y} 年${n>1?' 第 '+p+(n===4?' 季':' 月'):''}</td>
+      <td><input type="date" data-k="date" value="${esc(r.date||'')}" style="min-width:130px"></td>
+      <td class="num"><input type="number" step="0.01" data-k="A" value="${r.A===''||r.A==null?'':r.A}" style="min-width:110px"></td>
+      <td class="num">${needPrev? `<div style="display:flex;gap:4px;align-items:center"><input type="number" step="0.01" data-k="prev" value="${r.prev===''||r.prev==null?'':r.prev}" style="min-width:80px"><button class="btn sec sm est" type="button">試算</button></div>` : '<span class="sub">—</span>'}</td>
+      <td class="num c-T"></td><td class="num c-base"></td><td class="num c-awr"></td><td class="c-rule"></td><td class="num c-w"></td><td class="num c-after"></td>`;
+    tb.appendChild(tr);
+  });
+  tb.querySelectorAll('input').forEach(inp=>inp.addEventListener('input',()=>{
+    const i=+inp.closest('tr').dataset.i, k=inp.dataset.k;
+    rows[i][k]= (k==='date')? inp.value : (inp.value===''? '' : +inp.value);
+    save(); recalcLedger();
+  }));
+  tb.querySelectorAll('.est').forEach(btn=>btn.addEventListener('click',()=>{
+    const tr=btn.closest('tr'), i=+tr.dataset.i, y=Math.floor(i/n)+1;
+    const outs=gkLedger(rows,n,P());
+    const r=gkEstPrevReturn(rows,outs,n,y);
+    if(r===null){ alert('資料不足：需要上一年度每一期的「提領前資產」，以及本列的提領前資產（= 上年度年末資產）。'); return; }
+    rows[i].prev = Math.round(r*10000)/100; tr.querySelector('[data-k=prev]').value=rows[i].prev; save(); recalcLedger();
+  }));
+  recalcLedger();
+}
+function nm_intro(){
+  const n=nF();
+  return `目前為「${FN[n]}」版（每年 ${n} 次）。每到提領日新增一列、填入<b>提領前</b>資產（單位：萬元）；每年第 1 期（第 2 年起）再填上年度投資報酬。其餘欄位自動計算。`;
+}
+function recalcLedger(){
+  const n=nF(), rows=rowsNow(), p=P(), outs=gkLedger(rows,n,p);
+  const trs=$('ledgerBody').querySelectorAll('tr');
+  outs.forEach((o,i)=>{
+    const tr=trs[i]; if(!tr) return;
+    const set=(c,h)=>{ tr.querySelector('.'+c).innerHTML=h; };
+    if(o.status==='blocked'||o.status==='needPrev'){
+      ['c-T','c-base','c-awr','c-rule','c-w','c-after'].forEach(c=>set(c,''));
+      if(o.status==='needPrev') set('c-rule','<span class="sub">請先填上年度投資報酬</span>');
+      return;
+    }
+    set('c-T',f2(o.T)); set('c-base',f2(o.base)); set('c-awr',pc(o.awr));
+    if(o.status==='ruined'){ set('c-rule','<span class="tag bad">低於破產警戒線</span>'); }
+    else set('c-rule', `<span class="sub">${esc(o.yRule)}</span> ${guardTag(o.guard)}`);
+    set('c-w', f2(o.w)); set('c-after', f2(o.after));
+  });
+  // 提示
+  const last=outs.length? outs[outs.length-1] : null;
+  const nextI=rows.length, ny=Math.floor(nextI/n)+1, np=(nextI%n)+1;
+  let hint='';
+  if(!rows.length) hint='尚無紀錄。按「＋ 新增一列」開始：第 1 年第 1 期免填上年度報酬。';
+  else if(last && last.status==='needPrev') hint='最後一列是新的一年的第 1 期：請先填「上年度投資報酬」（可按「試算」），才能決定通膨調整或跳過。';
+  else if(last && last.status==='ruined') hint='已低於破產警戒線：依 GK 規則本期起停止提領，請走 SOP 的「異常處理」。若是輸入錯誤，修正該列資產即可重算。';
+  else hint=`下一次提領：第 ${ny} 年${n>1?'第 '+np+(n===4?' 季':' 月'):''}${(np===1&&ny>=2)?'（年初：請準備上年度投資報酬）':''}。`;
+  $('ledgerHint').innerHTML=hint;
+  // 門檻
+  const okOuts=outs.filter(o=>o.status==='ok'||o.status==='ruined');
+  const Tnow = okOuts.length? okOuts[okOuts.length-1].T : p.P0*p.w0;
+  const th=gkThresholds(Tnow,p);
+  $('thrIntro').textContent = okOuts.length? `依最近一列的年度基準 T = ${f2(Tnow)} 萬計算。` : `尚無紀錄，以第 1 年 T₁ = ${f2(Tnow)} 萬計算。`;
+  $('thrKpis').innerHTML=[
+    kpi('目前年度基準 T',f2(Tnow)+' 萬','每期基準 '+f2(Tnow/n)+' 萬'),
+    kpi('資本保全啟動資產線',f2(th.cap)+' 萬','資產低於此值 → 本期 ×'+f2(1-p.step,2),'warn'),
+    kpi('繁榮法則啟動資產線',f2(th.pros)+' 萬','資產高於此值 → 本期 ×'+f2(1+p.step,2),'ok'),
+    kpi('破產警戒線',f2(th.ruin)+' 萬','資產低於此值 → 停止提領','bad')
+  ].join('');
+  // 情境表
+  const lv=[0.5,0.6,0.7,0.8,0.9,1.0,1.1,1.2,1.3,1.5,1.8,2.2];
+  $('scenBody').innerHTML = lv.map(m=>{
+    const A=p.P0*m, g=gkPeriod(Tnow,A,n,p);
+    const rule = g.ruined? '<span class="tag bad">低於警戒線</span>' : guardTag(g.guard);
+    const rel = g.ruined? '—' : ((g.w/g.base-1)*100>=0?'+':'')+f2((g.w/g.base-1)*100,0)+'%';
+    return `<tr><td class="num">${f2(m*100,0)}%</td><td class="num">${f2(A)}</td><td class="num">${pc(g.awr)}</td><td>${rule}</td><td class="num">${f2(g.w)}</td><td class="num">${rel}</td></tr>`;
+  }).join('');
+}
+$('addRowBtn').addEventListener('click',()=>{ rowsNow().push({date:'',A:'',prev:''}); save(); renderLedger(); });
+$('delRowBtn').addEventListener('click',()=>{ rowsNow().pop(); save(); renderLedger(); });
+$('clearLedgerBtn').addEventListener('click',()=>{ if(confirm('確定清空「'+FN[nF()]+'」的所有提領紀錄？')){ S.ledger[nF()]=[]; save(); renderLedger(); } });
+$('csvBtn').addEventListener('click',()=>{
+  const n=nF(), rows=rowsNow(), outs=gkLedger(rows,n,P());
+  const head=['年','期','日期','提領前資產(萬)','上年度報酬(%)','年度基準T(萬)','每期基準(萬)','年化提領率','規則','本期提領(萬)','提領後資產(萬)'];
+  const lines=[head.join(',')];
+  outs.forEach((o,i)=>{
+    const ok=(o.status==='ok'||o.status==='ruined');
+    lines.push([o.y,o.p,rows[i].date||'',rows[i].A,rows[i].prev??'',ok?o.T.toFixed(4):'',ok?o.base.toFixed(4):'',ok?(o.awr*100).toFixed(3)+'%':'',
+      ok?(o.status==='ruined'?'低於破產警戒線':o.yRule+' / '+guardText(o.guard)):'',ok?o.w.toFixed(4):'',ok?o.after.toFixed(4):''].join(','));
+  });
+  try{
+    const blob=new Blob(['﻿'+lines.join('\n')],{type:'text/csv;charset=utf-8'});
+    const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='gk_withdrawal_ledger_'+FN[n]+'.csv';
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+  }catch(e){ alert('此環境無法直接下載，請改用瀏覽器開啟本頁。'); }
+});
+
+/* ================= ④ 預算 ================= */
+const PER={m:{n:'每月',k:12},q:{n:'每季',k:4},y:{n:'每年',k:1}};
+function budgetTotals(){
+  let need=0, flex=0;
+  S.budget.forEach(b=>{ const v=(+b.amt||0)*PER[b.per].k; if(b.kind==='need') need+=v; else flex+=v; });
+  return {need, flex, total:need+flex};
+}
+function renderBudgetTable(){
+  const tb=$('budgetBody'); tb.innerHTML='';
+  S.budget.forEach((b,i)=>{
+    const tr=document.createElement('tr'); tr.dataset.i=i;
+    tr.innerHTML=`
+      <td><input type="text" data-k="name" value="${esc(b.name)}" style="min-width:150px"></td>
+      <td class="num"><input type="number" data-k="amt" value="${b.amt}" step="500" style="min-width:100px"></td>
+      <td><select data-k="per">${Object.keys(PER).map(k=>`<option value="${k}" ${b.per===k?'selected':''}>${PER[k].n}</option>`).join('')}</select></td>
+      <td><select data-k="kind"><option value="need" ${b.kind==='need'?'selected':''}>必要</option><option value="flex" ${b.kind==='flex'?'selected':''}>彈性</option></select></td>
+      <td class="num c-year"></td>
+      <td><button class="btn sec sm del" type="button" aria-label="刪除此項目">刪除</button></td>`;
+    tb.appendChild(tr);
+  });
+  tb.querySelectorAll('input,select').forEach(el=>el.addEventListener('input',()=>{
+    const i=+el.closest('tr').dataset.i, k=el.dataset.k;
+    S.budget[i][k]= (k==='amt')? (el.value===''?0:+el.value) : el.value; save(); recalcBudget();
+  }));
+  tb.querySelectorAll('.del').forEach(bt=>bt.addEventListener('click',()=>{ S.budget.splice(+bt.closest('tr').dataset.i,1); save(); renderBudgetTable(); }));
+  recalcBudget();
+}
+function recalcBudget(){
+  const p=P(), n=nF(), T=p.P0*p.w0;
+  const trs=$('budgetBody').querySelectorAll('tr');
+  S.budget.forEach((b,i)=>{ if(trs[i]) trs[i].querySelector('.c-year').textContent=Math.round((+b.amt||0)*PER[b.per].k).toLocaleString('en-US'); });
+  const bt=budgetTotals(), B=bt.total/10000, N=bt.need/10000;
+  const floor1=T*(1-p.step);
+  const coverTotal = B>0? T/B : NaN;
+  $('budgetKpis').innerHTML=[
+    kpi('年度總預算',f2(B)+' 萬','必要 '+f2(N)+' 萬｜彈性 '+f2(B-N)+' 萬'),
+    kpi('預算隱含提領率',pc(p.P0>0?B/p.P0:NaN),'GK 初始提領率 '+pc(p.w0,2)),
+    kpi('第 1 年 GK 提領額 T₁',f2(T)+' 萬', '覆蓋總預算 '+pc(coverTotal,0), T>=B?'ok':'warn'),
+    kpi('第 1 年 − 總預算',(T-B>=0?'+':'')+f2(T-B)+' 萬', T-B>=0?'盈餘':'缺口', T-B>=0?'ok':'bad'),
+    kpi('資本保全下限 − 必要支出',(floor1-N>=0?'+':'')+f2(floor1-N)+' 萬','下限 = T×'+f2(1-p.step,2)+' = '+f2(floor1)+' 萬', floor1>=N?'ok':'bad'),
+    kpi('預算要用 w₀ 支撐所需資產', f2(p.w0>0? B/p.w0 : NaN)+' 萬', '目前 P₀ = '+f2(p.P0)+' 萬', (p.w0>0 && B/p.w0<=p.P0)?'ok':'warn')
+  ].join('');
+  let v='';
+  if(B<=0) v='尚未輸入預算。';
+  else if(floor1>=B) v=`<b>結論</b>：即使碰到資本保全，第 1 年的提領額（${f2(floor1)} 萬）仍高於總預算（${f2(B)} 萬）。`;
+  else if(floor1>=N) v=`<b>結論</b>：必要支出（${f2(N)} 萬）在資本保全下仍被覆蓋，但總預算需要壓縮：護欄下限只有 ${f2(floor1)} 萬，彈性支出最多能用 ${f2(floor1-N)} 萬。`;
+  else v=`<b>注意</b>：資本保全時的提領額（${f2(floor1)} 萬）連必要支出（${f2(N)} 萬）都不夠，缺口 ${f2(N-floor1)} 萬。需降低必要支出、提高 P₀，或降低預算目標。`;
+  const el=$('budgetVerdict'); el.textContent=''; el.innerHTML=v;
+  el.className='note'+(B>0&&floor1<N?' bad':(B>0&&floor1<B?' warn':''));
+  // 每期資金安排
+  const mTot=B*10000/12;
+  const bufW=(+S.buf||0)*mTot/10000;
+  $('periodPlan').innerHTML=`
+    <tr><th>${FN[n]}每期預算</th><td class="num">${f2(B/n)} 萬</td><th>每期 GK 基準</th><td class="num">${f2(T/n)} 萬</td></tr>
+    <tr><th>生活費帳戶建議水位</th><td class="num">${f2(B/n)} 萬</td><th>（提領後需撐 ${f2(12/n,0)} 個月）</th><td class="num">${f2(mTot/10000)} 萬／月</td></tr>
+    <tr><th>緊急預備金（${S.buf||0} 個月）</th><td class="num">${f2(bufW)} 萬</td><th>占 P₀</th><td class="num">${pc(p.P0>0? bufW/p.P0 : NaN,1)}</td></tr>`;
+  renderProjection();
+}
+function renderProjection(){
+  const p=P(), bt=budgetTotals(), B1=bt.total/10000, N1=bt.need/10000;
+  const bi = (S.binfl===''||S.binfl===null||isNaN(+S.binfl))? p.infl : (+S.binfl)/100;
+  const yrs=Math.max(1,Math.min(50,+S.years||10));
+  const rowsH=[], ser={b:[],n:[],t:[],f:[]};
+  let T=p.P0*p.w0;
+  for(let y=1;y<=yrs;y++){
+    if(y>1 && !S.skips[y]) T*=(1+p.infl);
+    const fl=T*(1-p.step), B=B1*Math.pow(1+bi,y-1), N=N1*Math.pow(1+bi,y-1);
+    ser.b.push(B); ser.n.push(N); ser.t.push(T); ser.f.push(fl);
+    const g1=T-B, g2=fl-N;
+    rowsH.push(`<tr><td>第 ${y} 年</td><td>${y>1?`<input type="checkbox" data-y="${y}" ${S.skips[y]?'checked':''} aria-label="第${y}年跳過通膨">`:'—'}</td>
+      <td class="num">${f2(B)}</td><td class="num">${f2(N)}</td><td class="num">${f2(T)}</td><td class="num">${f2(fl)}</td>
+      <td class="num ${g1<0?'neg':'pos'}">${g1>=0?'+':''}${f2(g1)}</td><td class="num ${g2<0?'neg':'pos'}">${g2>=0?'+':''}${f2(g2)}</td></tr>`);
+  }
+  $('projBody').innerHTML=rowsH.join('');
+  $('projBody').querySelectorAll('input[type=checkbox]').forEach(cb=>cb.addEventListener('change',()=>{ S.skips[+cb.dataset.y]=cb.checked; save(); renderProjection(); }));
+  drawChart(ser);
+}
+function drawChart(ser){
+  const W=720,H=280,l=54,r=14,t=14,b=30, svg=$('projChart');
+  const all=[].concat(ser.b,ser.n,ser.t,ser.f).filter(v=>isFinite(v));
+  if(!all.length){ svg.innerHTML=''; return; }
+  const lo=0, hi=Math.max(...all)*1.08||1, N=ser.b.length;
+  const X=i=> l+(N>1? i/(N-1):0.5)*(W-l-r), Y=v=> t+(1-(v-lo)/(hi-lo))*(H-t-b);
+  let g='';
+  for(let k=0;k<=4;k++){ const v=lo+(hi-lo)*k/4, y=Y(v);
+    g+=`<line x1="${l}" x2="${W-r}" y1="${y}" y2="${y}" style="stroke:var(--border)" stroke-width="1"/><text x="${l-6}" y="${y+4}" text-anchor="end" font-size="11" style="fill:var(--dim)" font-family="IBM Plex Mono,monospace">${hi>=100? v.toFixed(0): v.toFixed(1)}</text>`; }
+  const step=Math.max(1,Math.ceil(N/10));
+  for(let i=0;i<N;i+=step) g+=`<text x="${X(i)}" y="${H-10}" text-anchor="middle" font-size="11" style="fill:var(--dim)" font-family="IBM Plex Mono,monospace">Y${i+1}</text>`;
+  const line=(arr,col,dash)=>`<polyline fill="none" style="stroke:${col}" stroke-width="2.2" ${dash?'stroke-dasharray="6 4"':''} points="${arr.map((v,i)=>X(i).toFixed(1)+','+Y(v).toFixed(1)).join(' ')}"/>`;
+  g+=line(ser.f,'var(--warn)',true)+line(ser.t,'var(--ok)')+line(ser.n,'var(--blue)',true)+line(ser.b,'var(--accent)');
+  g+=`<text x="${l}" y="10" font-size="11" style="fill:var(--faint)">單位：萬元</text>`;
+  svg.innerHTML=g;
+}
+$('addBudgetBtn').addEventListener('click',()=>{ S.budget.push({name:'新項目',amt:0,per:'m',kind:'flex'}); save(); renderBudgetTable(); });
+$('clearBudgetBtn').addEventListener('click',()=>{ if(confirm('清空所有範例項目，從空白開始？')){ S.budget=[]; save(); renderBudgetTable(); } });
+$('b_infl').value=S.binfl; $('b_buf').value=S.buf;
+$('b_infl').addEventListener('input',e=>{ S.binfl=e.target.value===''?'':+e.target.value; save(); recalcBudget(); });
+$('b_buf').addEventListener('input',e=>{ S.buf=e.target.value===''?0:+e.target.value; save(); recalcBudget(); });
+
+/* ================= ⑤ 附錄 ================= */
+function renderRef(){
+  const p=P();
+  $('refBody').innerHTML=`
+  <h2>規則與公式（與回測平台一致）</h2>
+  <div class="card">
+    <p><b>年度基準 T</b>：第 1 年 = P₀ × w₀。第 2 年起，若上年度市場報酬 r &lt; 0 → T 不變（跳過通膨）；否則 T = T × (1 + 通膨率)。</p>
+    <p><b>每期基準</b> = T ÷ n（n：年領 1／季領 4／月領 12）。</p>
+    <p><b>年化提領率</b> = (每期基準 ÷ 提領前資產 A) × n = T ÷ A。</p>
+    <p><b>資本保全</b>：年化提領率 &gt; w₀ × 上護欄倍數（${p.upper}）<b>且</b> A &lt; P₀ → 本期 = 基準 × (1 − ${f2(S.step,0)}%)。</p>
+    <p><b>繁榮法則</b>：年化提領率 &lt; w₀ × 下護欄倍數（${p.lower}）→ 本期 = 基準 × (1 + ${f2(S.step,0)}%)。</p>
+    <p><b>破產</b>：A &lt; P₀ × ${f2(S.ruin,0)}% 即視為破產；平台模擬中此後不再提領。</p>
+    <p><b>本期提領上限</b>：不得超過 A。</p>
+  </div>
+  <div class="note">護欄只調整「那一期」的提領額，不會改變年度基準 T；T 只會因通膨調整（或跳過）而改變。</div>
+  <h2>回測平台側欄對照</h2>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>回測平台（GK 護欄動態提領）</th><th>本頁位置</th></tr></thead>
+    <tbody>
+      <tr><td>初始資產（萬）</td><td>① 初始資產 P₀</td></tr>
+      <tr><td>初始提領率（%）</td><td>① 初始提領率 w₀</td></tr>
+      <tr><td>通膨率（%）</td><td>① 通膨率；④ 預算通膨率預設沿用</td></tr>
+      <tr><td>提領年數</td><td>① 規劃年數（④ 多年度對照的年數）</td></tr>
+      <tr><td>提領頻率（每年／每季／每月）</td><td>頁面右上角切換</td></tr>
+      <tr><td>GK 模擬次數</td><td>與本頁無關（僅用於回測壓力測試）</td></tr>
+      <tr><td>護欄倍數 1.20／0.80、調整 10%、破產 50%</td><td>① 進階（平台固定值）</td></tr>
+    </tbody>
+  </table></div>
+  <h2>如何搭配回測平台使用</h2>
+  <ol class="steps">
+    <li>在回測平台挑好策略組合與 MPT 設定，跑完整回測；GK 分頁會顯示破產率與 PR0.1／PR50／PR95 三種情境的逐年資產與提領額。</li>
+    <li>用同一組 P₀、w₀、通膨率、頻率重複測試，不同 w₀ 對照破產率，決定可接受的初始提領率。</li>
+    <li>把決定的參數填入本頁「① 參數設定」，之後的實際操作都在本頁完成。</li>
+  </ol>
+  <h2>限制與提醒</h2>
+  <div class="note warn">
+    <p>1. 平台 GK 是以動態 MPT 歷史日報酬估算年化對數常態參數的<b>蒙地卡羅模擬</b>，不是未來的預測；實際報酬可能有更厚的尾部與連續下跌。</p>
+    <p>2. 本頁與模擬都<b>未計入</b>交易成本、證交稅、股利／資本利得相關稅負、匯率與滑價；請把這些放進「④ 支出預算」的稅負項目或預留緩衝。</p>
+    <p>3. 「上年度投資報酬」在模擬中是不含提領的市場報酬；本頁的「試算」按鈕用 Modified Dietz 近似，與績效報表的時間加權報酬會有些微差異。</p>
+    <p>4. 本頁是依你自己的規則整理的操作流程與試算工具，不構成投資或財務建議。重大決定前請依個人狀況評估。</p>
+  </div>`;
+}
+
+/* ================= 主流程 ================= */
+function renderAll(fromInput){
+  document.querySelectorAll('#freqSeg button').forEach(b=>b.classList.toggle('on', +b.dataset.f===nF()));
+  renderSetup(); renderSop(); renderRef();
+  if(fromInput){ recalcLedger(); recalcBudget(); } else { renderLedger(); renderBudgetTable(); }
+}
+applyTheme();
+renderAll();
+showTab(['setup','sop','ledger','budget','ref'].includes(S.tab)? S.tab : 'setup');
+</script>
+</body>
+</html>
