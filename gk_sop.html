@@ -166,6 +166,22 @@
       </div>
     </details>
   </div>
+  <h2>預期年化報酬／波動（選填）</h2>
+  <p class="sub">到回測平台跑完動態 MPT 後，把「年化報酬率（CAGR）」與「年化波動率」填進來，下方就會用與平台 GK 分析相同的規則做蒙地卡羅，估計破產機率與護欄觸發率。不填則不顯示。</p>
+  <div class="card">
+    <div class="fields">
+      <label class="f">預期年化報酬 CAGR（%）<input type="number" id="s_mu" step="0.5" placeholder="例：回測 CAGR"></label>
+      <label class="f">預期年化波動（%）<input type="number" id="s_sigma" step="0.5" min="0" placeholder="例：回測年化波動"></label>
+      <label class="f">報酬下修（百分點）<input type="number" id="s_hair" step="0.5" min="0"></label>
+    </div>
+    <div class="note" style="margin-top:12px">回測報酬通常偏樂觀（樣本內、含近年行情）。「報酬下修」會從 CAGR 扣掉指定百分點後再模擬，可用 0 對照原始回測、用 5～10 看保守情境。以上僅為歷史回測的敏感度試算，不是對未來的預測。</div>
+  </div>
+  <div class="note warn" id="mcWarn" hidden></div>
+  <div class="grid" id="mcKpis"></div>
+  <div class="tbl-wrap" id="mcTblWrap" style="margin-top:14px" hidden><table id="mcTbl">
+    <thead><tr><th>提領頻率</th><th class="num">破產機率</th><th class="num">曾觸發資本保全（−）</th><th class="num">曾觸發繁榮法則（＋）</th><th class="num">資本保全發生年數占比</th><th class="num">繁榮法則發生年數占比</th><th class="num">期末資產 P5（萬）</th><th class="num">期末資產中位數（萬）</th></tr></thead>
+    <tbody id="mcBody"></tbody>
+  </table></div>
   <div class="note warn" id="setupWarn" hidden></div>
   <h2>依你的設定算出的關鍵數字</h2>
   <div class="grid" id="setupKpis"></div>
@@ -328,7 +344,7 @@ const DEF_BUDGET=[
   {name:'其他雜支',amt:5000,per:'m',kind:'flex'}
 ];
 let S={P0:2000,w0:5,infl:2.5,years:10,freq:1,upper:1.2,lower:0.8,step:10,ruin:50,
-       binfl:'',buf:6,ledger:{1:[],4:[],12:[]},budget:DEF_BUDGET.map(x=>({...x})),skips:{},tab:'setup',theme:''};
+       binfl:'',mu:'',sigma:'',hair:0,buf:6,ledger:{1:[],4:[],12:[]},budget:DEF_BUDGET.map(x=>({...x})),skips:{},tab:'setup',theme:''};
 try{ const raw=localStorage.getItem(KEY); if(raw){ const o=JSON.parse(raw); S=Object.assign(S,o); S.ledger=Object.assign({1:[],4:[],12:[]},o.ledger||{}); } }catch(e){}
 function save(){ try{ localStorage.setItem(KEY,JSON.stringify(S)); }catch(e){} }
 
@@ -360,11 +376,64 @@ $('themeBtn').addEventListener('click',()=>{
 $('printBtn').addEventListener('click',()=>{ try{ window.print(); }catch(e){} });
 
 /* ================= ① 設定 ================= */
-const SET_IDS=['P0','w0','infl','years','upper','lower','step','ruin'];
+const SET_IDS=['P0','w0','infl','years','upper','lower','step','ruin','mu','sigma','hair'];
 SET_IDS.forEach(k=>{
   const el=$('s_'+k); el.value=S[k];
   el.addEventListener('input',()=>{ S[k]=el.value===''? '' : +el.value; save(); renderAll(true); });
 });
+/* ===== 蒙地卡羅（規則與回測平台 runGKWithdrawal 一致：對數常態、跳過通膨、護欄、破產線） ===== */
+function mulberry32(a){return function(){let t=a+=0x6D2B79F5;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296;};}
+function gauss(r){let u=0,v=0;while(u===0)u=r();while(v===0)v=r();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);}
+function gkMC(p,years,ppy,cagr,sigma,sims,seed){
+  const muP=Math.log(1+cagr)/ppy, sdP=sigma/Math.sqrt(ppy), ruinV=p.P0*p.ruin, rng=mulberry32(seed||42);
+  let ruinN=0,capSim=0,prosSim=0,capYears=0,prosYears=0; const fin=[];
+  for(let s=0;s<sims;s++){
+    let target=p.P0*p.w0, A=p.P0, ruined=false, prev=null, hitCap=false, hitPros=false;
+    for(let y=0;y<years;y++){
+      if(ruined||A<ruinV){ruined=true;break;}
+      if(y>0){ if(prev<0){} else target*=1+p.infl; }
+      let g=1, cap=false, pros=false;
+      for(let k=0;k<ppy;k++){
+        if(A<ruinV){ruined=true;break;}
+        const r=Math.exp(muP+sdP*gauss(rng))-1;
+        const base=target/ppy, wr=base/A*ppy; let w=base;
+        if(wr>p.w0*p.upper && A<p.P0){w=base*(1-p.step);cap=true;}
+        else if(wr<p.w0*p.lower){w=base*(1+p.step);pros=true;}
+        w=Math.min(w,A); A=(A-w)*(1+r); g*=1+r;
+      }
+      if(cap){capYears++;hitCap=true;} if(pros){prosYears++;hitPros=true;}
+      prev=g-1;
+    }
+    if(ruined||A<ruinV) ruinN++;
+    if(hitCap)capSim++; if(hitPros)prosSim++; fin.push(A);
+  }
+  fin.sort((a,b)=>a-b); const q=x=>fin[Math.max(0,Math.min(sims-1,Math.round(x*sims)-1))];
+  return {ruin:ruinN/sims, capSim:capSim/sims, prosSim:prosSim/sims, capYr:capYears/(sims*years), prosYr:prosYears/(sims*years), p5:q(0.05), p50:q(0.5), sims};
+}
+function renderMC(){
+  const p=P(), years=Math.max(1,Math.round(+S.years||0)), n=nF();
+  const hasMu=S.mu!==''&&S.mu!==null&&isFinite(+S.mu), hasSd=S.sigma!==''&&S.sigma!==null&&isFinite(+S.sigma)&&+S.sigma>=0;
+  const warn=$('mcWarn'), kp=$('mcKpis'), wrap=$('mcTblWrap');
+  if(!hasMu||!hasSd||!(p.P0>0)||!(p.w0>0)){ warn.hidden=true; kp.innerHTML=''; wrap.hidden=true; return; }
+  const cagr=(+S.mu-(+S.hair||0))/100, sd=+S.sigma/100;
+  if(1+cagr<=0){ warn.hidden=false; warn.textContent='下修後的報酬率低於 −100%，無法模擬。'; kp.innerHTML=''; wrap.hidden=true; return; }
+  const SIMS=3000, rows={};
+  [1,4,12].forEach(f=>{ rows[f]=gkMC(p,years,f,cagr,sd,SIMS,42); });
+  const r=rows[n];
+  warn.hidden=false;
+  warn.textContent='以 CAGR '+pc(cagr,1)+'（原 '+f2(+S.mu,1)+'%，下修 '+f2(+S.hair||0,1)+' 個百分點）、年化波動 '+pc(sd,1)+'、規劃 '+years+' 年、'+FN[n]+'，對數常態蒙地卡羅 '+SIMS+' 次（固定亂數種子，結果可重現）。歷史回測的敏感度試算，不構成投資建議。';
+  warn.className='note';
+  kp.innerHTML=[
+    kpi('破產機率（'+FN[n]+'）',pc(r.ruin,1),'資產曾低於 P₀×'+f2(S.ruin,0)+'%','bad'),
+    kpi('曾觸發資本保全（減提）',pc(r.capSim,1),'規劃期間內至少 1 次','warn'),
+    kpi('曾觸發繁榮法則（加提）',pc(r.prosSim,1),'規劃期間內至少 1 次','ok'),
+    kpi('每年平均觸發：資本保全',pc(r.capYr,1),'占所有模擬年數'),
+    kpi('每年平均觸發：繁榮法則',pc(r.prosYr,1),'占所有模擬年數'),
+    kpi('期末資產中位數',f2(r.p50,0)+' 萬','P5：'+f2(r.p5,0)+' 萬')
+  ].join('');
+  $('mcBody').innerHTML=[1,4,12].map(f=>{const x=rows[f];return `<tr${f===n?' style="font-weight:600"':''}><td>${FN[f]}</td><td class="num">${pc(x.ruin,1)}</td><td class="num">${pc(x.capSim,1)}</td><td class="num">${pc(x.prosSim,1)}</td><td class="num">${pc(x.capYr,1)}</td><td class="num">${pc(x.prosYr,1)}</td><td class="num">${f2(x.p5,0)}</td><td class="num">${f2(x.p50,0)}</td></tr>`;}).join('');
+  wrap.hidden=false;
+}
 function renderSetup(){
   const p=P(), n=nF(), T=p.P0*p.w0;
   const warn=[];
@@ -707,6 +776,7 @@ function renderRef(){
   <h2>如何搭配回測平台使用</h2>
   <ol class="steps">
     <li>在回測平台挑好策略組合與 MPT 設定，跑完整回測；GK 分頁會顯示破產率與 PR0.1／PR50／PR95 三種情境的逐年資產與提領額。</li>
+    <li>把 MPT 結果的「年化報酬率（CAGR）」「年化波動率」填入本頁「① 參數設定」下方的選填欄位，可直接看到破產機率與護欄觸發率；建議同時用「報酬下修」看保守情境。</li>
     <li>用同一組 P₀、w₀、通膨率、頻率重複測試，不同 w₀ 對照破產率，決定可接受的初始提領率。</li>
     <li>把決定的參數填入本頁「① 參數設定」，之後的實際操作都在本頁完成。</li>
   </ol>
@@ -722,7 +792,7 @@ function renderRef(){
 /* ================= 主流程 ================= */
 function renderAll(fromInput){
   document.querySelectorAll('#freqSeg button').forEach(b=>b.classList.toggle('on', +b.dataset.f===nF()));
-  renderSetup(); renderSop(); renderRef();
+  renderSetup(); renderMC(); renderSop(); renderRef();
   if(fromInput){ recalcLedger(); recalcBudget(); } else { renderLedger(); renderBudgetTable(); }
 }
 applyTheme();
