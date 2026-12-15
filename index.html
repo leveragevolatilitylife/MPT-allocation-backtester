@@ -3261,17 +3261,32 @@ let frontierWinMode='eval';
 const pointLabelPlugin={
   id:'pointLabels',
   afterDatasetsDraw(chart){
-    const {ctx,chartArea}=chart; ctx.save(); ctx.font="10px 'IBM Plex Mono', monospace";
-    chart.data.datasets.forEach((ds,di)=>{
-      if(!ds.pointLabel) return;
-      const meta=chart.getDatasetMeta(di); if(meta.hidden) return;
-      meta.data.forEach((el,i)=>{
-        const raw=ds.data[i]; if(!raw||!raw.label) return;
-        const {x,y}=el.getProps(['x','y'],true);
-        if(x<chartArea.left||x>chartArea.right||y<chartArea.top||y>chartArea.bottom) return;
-        ctx.fillStyle=ds.borderColor; ctx.textAlign=(x>chartArea.right-90)?'right':'left';
-        ctx.fillText(raw.label,x+(ctx.textAlign==='left'?9:-9),y-7+(ds.labelDy||0));
+    const {ctx,chartArea:ca}=chart; const FS=13; ctx.save(); ctx.font=FS+"px 'IBM Plex Mono', monospace"; ctx.textBaseline='middle';
+    // 前緣線段（用來避開）
+    const fm=chart.getDatasetMeta(0), line=[]; if(fm&&!fm.hidden) fm.data.forEach(el=>{ const q=el.getProps(['x','y'],true); line.push(q); });
+    const segHitsBox=(p,q,bx)=>{ const n=Math.max(2,Math.ceil(Math.hypot(q.x-p.x,q.y-p.y)/4)); for(let k=0;k<=n;k++){ const x=p.x+(q.x-p.x)*k/n, y=p.y+(q.y-p.y)*k/n; if(x>=bx.l&&x<=bx.r&&y>=bx.t&&y<=bx.b) return true; } return false; };
+    const items=[]; chart.data.datasets.forEach((ds,di)=>{
+      if(!ds.pointLabel) return; const meta=chart.getDatasetMeta(di); if(meta.hidden) return;
+      meta.data.forEach((el,i)=>{ const raw=ds.data[i]; if(!raw||!raw.label) return; const {x,y}=el.getProps(['x','y'],true);
+        if(x<ca.left||x>ca.right||y<ca.top||y>ca.bottom) return; items.push({x,y,text:raw.label,color:ds.borderColor,w:ctx.measureText(raw.label).width}); });
+    });
+    const dots=items.map(it=>({l:it.x-9,r:it.x+9,t:it.y-9,b:it.y+9}));
+    const placed=[], H=FS+4, gap=11;
+    items.forEach((it,ii)=>{
+      const cands=[[gap,0],[-gap,0],[gap,-H*0.9],[gap,H*0.9],[-gap,-H*0.9],[-gap,H*0.9],[0,-(gap+H/2)],[0,gap+H/2],[gap,-H*1.9],[gap,H*1.9],[-gap,-H*1.9],[-gap,H*1.9],[0,-(gap+H*1.6)],[0,gap+H*1.6]];
+      let best=null,bs=1e9;
+      cands.forEach(([dx,dy],ci)=>{
+        const left=dx<0, ctr=dx===0; const x0=ctr?it.x-it.w/2:(left?it.x+dx-it.w:it.x+dx); const bx={l:x0-3,r:x0+it.w+3,t:it.y+dy-H/2,b:it.y+dy+H/2};
+        let sc=ci*0.1;
+        if(bx.l<ca.left||bx.r>ca.right||bx.t<ca.top||bx.b>ca.bottom) sc+=1000;
+        for(let k=1;k<line.length;k++) if(segHitsBox(line[k-1],line[k],bx)) sc+=100;
+        placed.forEach(pb=>{ if(bx.l<pb.r&&bx.r>pb.l&&bx.t<pb.b&&bx.b>pb.t) sc+=200; });
+        dots.forEach((d,di2)=>{ if(di2!==ii&&bx.l<d.r&&bx.r>d.l&&bx.t<d.b&&bx.b>d.t) sc+=150; });
+        if(sc<bs){bs=sc;best={bx,x0,dy};}
       });
+      placed.push(best.bx);
+      ctx.textAlign='left'; ctx.lineWidth=4; ctx.strokeStyle='#0F1218'; ctx.lineJoin='round';
+      ctx.strokeText(it.text,best.x0,it.y+best.dy); ctx.fillStyle=it.color; ctx.fillText(it.text,best.x0,it.y+best.dy);
     });
     ctx.restore();
   }
@@ -3332,7 +3347,17 @@ function renderFrontierTab(ctx){
         </div>
       </div>
       <div class="chart-box tall"><canvas id="frontierChart"></canvas></div>
-      <p class="sub" style="margin-top:8px">圖中各點：<span style="color:#D9A54B">個別策略</span>、<span style="color:#45C4A0">效率前緣</span>、<span style="color:#E8685E">前緣上最大 Sharpe</span>、<span style="color:#5B9BD9">等權重（理論值）</span>，以及回測實際走出來的動態／靜態／等權重（評估期間，菱形）。</p>
+      <div class="sub" style="margin-top:10px;font-size:13px;line-height:1.75">
+        <b style="color:#E6E9EF">怎麼看這張圖</b>
+        <ul style="margin:6px 0 0 18px;padding:0">
+          <li><b>橫軸是風險（年化波動），縱軸是報酬（年化算術平均）</b>。越靠左上越好：同樣風險報酬更高，或同樣報酬風險更低。</li>
+          <li><span style="color:#45C4A0">綠線＝效率前緣</span>：在你設定的權重上下限內，每個風險水準「理論上」能拿到的最高報酬。線的左端是最小變異組合，右端是上限內報酬最高的組合；線的左上方沒有可行配置。</li>
+          <li><span style="color:#D9A54B">橘點＝個別策略</span>單獨持有的位置。它們若落在綠線右下方，代表混合持有比單押更有效率；前緣線能「彎」到點的左邊，就是分散化降低風險的效果。</li>
+          <li><span style="color:#E8685E">★最大 Sharpe</span>：前緣上每單位風險報酬最高的點（超額報酬以無風險利率估算）；<span style="color:#5B9BD9">◇等權重（理論）</span>是各策略平均持有的位置，可用來檢驗優化是否真的比「不用腦」更好。</li>
+          <li><b>空心菱形＝回測實際結果</b>（動態、靜態、等權重）。它們通常落在前緣下方：前緣是用整段樣本算出的事後最佳，而動態 MPT 每次再平衡只看得到過去一個回顧視窗，這個落差就是估計誤差的代價；落差越大，代表優化結果越不穩定。</li>
+          <li>滑鼠移到任一點可看該點的權重。上方可切換估計窗口：<b>評估期間</b>＝回測實際使用的區間，<b>全期間</b>＝含回顧視窗在內的全部資料，<b>最近回顧視窗</b>＝最後一次再平衡時優化器看到的資料。</li>
+          <li>這是歷史資料的描述，預期報酬以歷史平均估計、誤差很大，前緣會隨樣本期間明顯移動，不代表未來，也不構成投資建議。</li>
+        </ul></div>
     </div>
     <div class="panel-card">
       <h3>前緣上的關鍵配置</h3>
@@ -3349,20 +3374,20 @@ function renderFrontierTab(ctx){
   const realized=[
     {label:'動態 MPT', series:bt.dyn, color:'#5B9BD9'}, {label:'靜態 MPT', series:bt.sta, color:'#B78AE0'}, {label:'等權重（回測）', series:bt.ew, color:'#8B93A3'}
   ].map(x=>({label:x.label,color:x.color,...ann(x.series)}));
-  const assetPts=P.names.map((n,i)=>({x:Math.sqrt(cov[i][i]*tradingDays)*100, y:mu[i]*tradingDays*100, label:n.length>14?n.slice(0,13)+'…':n}));
+  const assetPts=P.names.map((n,i)=>({x:Math.sqrt(cov[i][i]*tradingDays)*100, y:mu[i]*tradingDays*100, label:n.replace(/\s+/g,' ').length>20?n.replace(/\s+/g,' ').slice(0,19)+'…':n.replace(/\s+/g,' ')}));
   charts.frontier=new Chart(document.getElementById('frontierChart'),{
     type:'scatter',
     data:{datasets:[
       {label:'效率前緣', data:front.map(p=>({x:p.vol*100,y:p.ret*100,w:p.w})), showLine:true, borderColor:'#45C4A0', backgroundColor:'#45C4A0', borderWidth:2, pointRadius:0, pointHoverRadius:5, tension:0.15, order:3},
       {label:'個別策略', data:assetPts, borderColor:'#D9A54B', backgroundColor:'#D9A54B', pointRadius:5, pointLabel:true, order:2},
       {label:'最大 Sharpe', data:[{x:front[iSh].vol*100,y:front[iSh].ret*100,label:'最大 Sharpe',w:front[iSh].w}], borderColor:'#E8685E', backgroundColor:'#E8685E', pointRadius:7, pointStyle:'star', pointLabel:true, order:1},
-      {label:'等權重（理論）', data:[{x:ew.vol*100,y:ew.ret*100,label:'等權重',w:ewW}], borderColor:'#5B9BD9', backgroundColor:'#5B9BD9', pointRadius:5, pointStyle:'rectRot', pointLabel:true, labelDy:12, order:1},
-      ...realized.map(r=>({label:r.label+'（實際）', data:[{x:r.vol*100,y:r.ret*100,label:r.label}], borderColor:r.color, backgroundColor:'transparent', borderWidth:2, pointRadius:6, pointStyle:'rectRot', pointLabel:true, labelDy:-2, order:1}))
+      {label:'等權重（理論）', data:[{x:ew.vol*100,y:ew.ret*100,label:'等權重',w:ewW}], borderColor:'#5B9BD9', backgroundColor:'#5B9BD9', pointRadius:5, pointStyle:'rectRot', pointLabel:true, order:1},
+      ...realized.map(r=>({label:r.label+'（實際）', data:[{x:r.vol*100,y:r.ret*100,label:r.label}], borderColor:r.color, backgroundColor:'transparent', borderWidth:2, pointRadius:6, pointStyle:'rectRot', pointLabel:true, order:1}))
     ]},
     options:{responsive:true, maintainAspectRatio:false,
-      scales:{x:{type:'linear', title:{display:true,text:'年化波動（%）',color:'#8B93A3'}, ticks:{color:'#5B6472'}, grid:{color:'#1D222B'}},
-              y:{type:'linear', title:{display:true,text:'預期年化報酬（%，算術）',color:'#8B93A3'}, ticks:{color:'#5B6472'}, grid:{color:'#1D222B'}}},
-      plugins:{legend:{labels:{color:'#8B93A3',boxWidth:12}},
+      scales:{x:{type:'linear', title:{display:true,text:'年化波動（%）',color:'#8B93A3',font:{size:13}}, ticks:{color:'#8B93A3',font:{size:12}}, grid:{color:'#1D222B'}},
+              y:{type:'linear', title:{display:true,text:'預期年化報酬（%，算術）',color:'#8B93A3',font:{size:13}}, ticks:{color:'#8B93A3',font:{size:12}}, grid:{color:'#1D222B'}}},
+      plugins:{legend:{labels:{color:'#B4BBC8',boxWidth:12,font:{size:13}}},
         tooltip:{callbacks:{label:c=>{ const d=c.raw; let t=`${c.dataset.label}：波動 ${d.x.toFixed(1)}%／報酬 ${d.y.toFixed(1)}%`; return d.w? [t,'權重：'+d.w.map((v,i)=>`${P.names[i].slice(0,10)} ${(v*100).toFixed(0)}%`).join('、')] : t; }}}}},
     plugins:[pointLabelPlugin]
   });
