@@ -3369,10 +3369,11 @@ function renderFrontierTab(ctx){
   const palette=['#45C4A0','#D9A54B','#5B9BD9','#E8685E','#B78AE0','#7AC74F','#E88EB0','#8B93A3'];
   charts.frontierW=new Chart(document.getElementById('frontierWChart'),{
     type:'line',
-    data:{datasets:P.names.map((n,i)=>({label:n, data:front.map(p=>({x:p.vol*100,y:p.w[i]*100})), borderColor:palette[i%palette.length], backgroundColor:palette[i%palette.length]+'99', fill:true, pointRadius:0, borderWidth:1}))},
-    options:{responsive:true, maintainAspectRatio:false, interaction:{mode:'index',intersect:false}, parsing:false,
-      scales:{x:{type:'linear', min:front[0].vol*100, max:front[nF-1].vol*100, ticks:{color:'#5B6472',maxTicksLimit:10}, grid:{color:'#1D222B'}, title:{display:true,text:'前緣上各點的年化波動（%）',color:'#8B93A3'}},
-              y:{stacked:true, min:0, max:Math.max(100,maxLev*100), ticks:{color:'#5B6472'}, grid:{color:'#1D222B'}, title:{display:true,text:'權重（%）',color:'#8B93A3'}}},
+    data:{labels:front.map(p=>(p.vol*100).toFixed(1)+'%'),
+      datasets:P.names.map((n,i)=>({label:n, data:front.map(p=>p.w[i]*100), borderColor:palette[i%palette.length], backgroundColor:palette[i%palette.length]+'99', fill:true, pointRadius:0, borderWidth:1}))},
+    options:{responsive:true, maintainAspectRatio:false, interaction:{mode:'index',intersect:false},
+      scales:{x:{ticks:{color:'#5B6472',maxTicksLimit:10}, grid:{color:'#1D222B'}, title:{display:true,text:'前緣上各點的年化波動（%）',color:'#8B93A3'}},
+              y:{stacked:true, ticks:{color:'#5B6472'}, grid:{color:'#1D222B'}, title:{display:true,text:'權重（%）',color:'#8B93A3'}}},
       plugins:{legend:{labels:{color:'#8B93A3',boxWidth:12}}}}
   });
 }
