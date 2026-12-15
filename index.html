@@ -605,6 +605,7 @@
         <button class="tab-btn" data-tab="pbo">過擬合檢驗 PBO / DSR</button>
         <button class="tab-btn" data-tab="wfa">前向分析 WFA</button>
         <button class="tab-btn" data-tab="mc">蒙地卡羅壓力測試</button>
+        <button class="tab-btn" data-tab="frontier">效率前緣</button>
         <button class="tab-btn" data-tab="gk">GK 動態提領分析</button>
       </div>
 
@@ -755,6 +756,10 @@
 
       <div class="tab-panel" id="tab-mc">
         <div id="mcContent"></div>
+      </div>
+
+      <div class="tab-panel" id="tab-frontier">
+        <div id="frontierContent"></div>
       </div>
 
       <div class="tab-panel" id="tab-gk">
@@ -2236,6 +2241,7 @@ function renderResults(ctx){
   renderPboTab(ctx);
   renderWfaTab(ctx);
   renderMcTab(ctx);
+  renderFrontierTab(ctx);
   renderGkTab(ctx);
 }
 
@@ -3243,6 +3249,132 @@ function renderWfaTab(ctx){
       }
     });
   }
+}
+
+
+/* =====================================================================
+   效率前緣 EFFICIENT FRONTIER
+   在使用者設定的上下限／總槓桿下，用與回測引擎相同的 FISTA 求解器（solveQP），
+   掃描風險厭惡係數 λ 得到各風險水準下的最高預期報酬配置。
+   ===================================================================== */
+let frontierWinMode='eval';
+const pointLabelPlugin={
+  id:'pointLabels',
+  afterDatasetsDraw(chart){
+    const {ctx,chartArea}=chart; ctx.save(); ctx.font="10px 'IBM Plex Mono', monospace";
+    chart.data.datasets.forEach((ds,di)=>{
+      if(!ds.pointLabel) return;
+      const meta=chart.getDatasetMeta(di); if(meta.hidden) return;
+      meta.data.forEach((el,i)=>{
+        const raw=ds.data[i]; if(!raw||!raw.label) return;
+        const {x,y}=el.getProps(['x','y'],true);
+        if(x<chartArea.left||x>chartArea.right||y<chartArea.top||y>chartArea.bottom) return;
+        ctx.fillStyle=ds.borderColor; ctx.textAlign=(x>chartArea.right-90)?'right':'left';
+        ctx.fillText(raw.label,x+(ctx.textAlign==='left'?9:-9),y-7+(ds.labelDy||0));
+      });
+    });
+    ctx.restore();
+  }
+};
+function frontierCompute(rows, lb, ub, S, td, rf){
+  const N=rows[0].length;
+  const mu=meanVec(rows), cov=covMatrix(rows);
+  const port=w=>{ let r=0,v=0; for(let i=0;i<N;i++){ r+=w[i]*mu[i]; for(let j=0;j<N;j++) v+=w[i]*w[j]*cov[i][j]; } return {ret:r*td, vol:Math.sqrt(Math.max(v,0)*td)}; };
+  const pts=[];
+  for(let k=0;k<=90;k++){
+    const lam=Math.pow(10, -4+ (k/90)*10);   // 1e-4 ~ 1e6
+    const w=solveQP(mu,cov,lb,ub,S,lam); if(!w) return null;
+    pts.push({w,...port(w)});
+  }
+  // 只保留有效邊界：以波動由小到大，報酬需嚴格上升
+  pts.sort((a,b)=>a.vol-b.vol);
+  const front=[]; let best=-Infinity;
+  for(const p of pts){ if(p.ret>best+1e-6){ front.push(p); best=p.ret; } }
+  let iMin=0, iSh=0, shBest=-Infinity;
+  front.forEach((p,i)=>{ const sh=(p.ret-rf*S)/p.vol; if(sh>shBest){shBest=sh;iSh=i;} });
+  return {front, iMin, iSh, port, mu, cov};
+}
+function renderFrontierTab(ctx){
+  const target=document.getElementById('frontierContent');
+  const {P,bt,lb,ub,maxLev,tradingDays,riskFree,lookback}=ctx;
+  const N=P.names.length;
+  if(charts.frontier){ charts.frontier.destroy(); delete charts.frontier; }
+  if(charts.frontierW){ charts.frontierW.destroy(); delete charts.frontierW; }
+  if(N<2){ target.innerHTML='<div class="panel-card"><p class="sub">效率前緣需要至少 2 個策略。</p></div>'; return; }
+  const T=P.returns.length, evalStart=T-bt.numEval;
+  let from=0, winLabel='全期間';
+  if(frontierWinMode==='eval'){ from=evalStart; winLabel='評估期間（回測實際使用的區間）'; }
+  else if(frontierWinMode==='last'){ from=Math.max(0,T-lookback); winLabel='最近 '+lookback+' 個交易日（最後一次再平衡的估計視窗）'; }
+  const rows=P.returns.slice(from);
+  const res=frontierCompute(rows,lb,ub,maxLev,tradingDays,riskFree);
+  if(!res){ target.innerHTML='<div class="panel-card"><p class="sub">⚠ 上下限與總槓桿不相容（下限總和 > 總槓桿，或上限總和 < 總槓桿），無法計算效率前緣。</p></div>'; return; }
+  const {front,iSh,port,mu,cov}=res; const nF=front.length;
+  const pc=v=>(v*100).toFixed(1)+'%';
+  const ann=arr=>{ const n=arr.length, m=arr.reduce((a,b)=>a+b,0)/n; let v=0; arr.forEach(x=>v+=(x-m)*(x-m)); return {ret:m*tradingDays, vol:Math.sqrt(v/(n-1)*tradingDays)}; };
+  const ewW=new Array(N).fill(maxLev/N), ew=port(ewW);
+  const sel=[
+    {name:'最小變異', p:front[0]}, {name:'最大 Sharpe', p:front[iSh]}, {name:'最高報酬（上限內）', p:front[nF-1]},
+    {name:'等權重（不受上下限）', p:{w:ewW,...ew}}
+  ];
+  const wCols=P.names.map(n=>`<th>${n}</th>`).join('');
+  const rowsHtml=sel.map(x=>`<tr><td>${x.name}</td><td>${pc(x.p.ret)}</td><td>${pc(x.p.vol)}</td><td>${((x.p.ret-riskFree*maxLev)/x.p.vol).toFixed(2)}</td>${x.p.w.map(v=>`<td>${(v*100).toFixed(1)}%</td>`).join('')}</tr>`).join('');
+  target.innerHTML=`
+    <div class="panel-card">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+        <div>
+          <h3>效率前緣（均值—變異數）</h3>
+          <p class="sub">在目前的權重上下限（總槓桿 ${maxLev.toFixed(2)}）下，每個風險水準所能得到的最高預期年化報酬。以「${winLabel}」的日報酬估計，報酬為算術平均 × ${tradingDays}、波動為年化標準差。</p>
+        </div>
+        <div class="axis-toggle" id="frontierWinToggle">
+          <button class="axis-btn ${frontierWinMode==='eval'?'active':''}" data-w="eval">評估期間</button>
+          <button class="axis-btn ${frontierWinMode==='all'?'active':''}" data-w="all">全期間</button>
+          <button class="axis-btn ${frontierWinMode==='last'?'active':''}" data-w="last">最近回顧視窗</button>
+        </div>
+      </div>
+      <div class="chart-box tall"><canvas id="frontierChart"></canvas></div>
+      <p class="sub" style="margin-top:8px">圖中各點：<span style="color:#D9A54B">個別策略</span>、<span style="color:#45C4A0">效率前緣</span>、<span style="color:#E8685E">前緣上最大 Sharpe</span>、<span style="color:#5B9BD9">等權重（理論值）</span>，以及回測實際走出來的動態／靜態／等權重（評估期間，菱形）。</p>
+    </div>
+    <div class="panel-card">
+      <h3>前緣上的關鍵配置</h3>
+      <div style="overflow-x:auto;"><table><thead><tr><th>配置</th><th>預期年化報酬</th><th>年化波動</th><th>Sharpe</th>${wCols}</tr></thead><tbody>${rowsHtml}</tbody></table></div>
+    </div>
+    <div class="panel-card">
+      <h3>沿前緣的權重變化</h3>
+      <p class="sub">由左（最小變異）到右（最高報酬），各策略權重如何轉換。權重集中在邊界（上下限）的程度，反映限制比優化本身更決定結果。</p>
+      <div class="chart-box tall"><canvas id="frontierWChart"></canvas></div>
+    </div>
+    <div class="panel-card"><p class="sub">⚠ 效率前緣是用歷史樣本估計出來的「事後最佳」，預期報酬的估計誤差很大，實際再平衡時優化器看到的是前一個回顧視窗，所以回測走出的動態 MPT 通常落在前緣下方，這是正常現象。以上為歷史回測資料的數學計算，不構成投資建議。</p></div>`;
+  document.querySelectorAll('#frontierWinToggle .axis-btn').forEach(b=>b.addEventListener('click',()=>{ frontierWinMode=b.dataset.w; renderFrontierTab(ctx); }));
+
+  const realized=[
+    {label:'動態 MPT', series:bt.dyn, color:'#5B9BD9'}, {label:'靜態 MPT', series:bt.sta, color:'#B78AE0'}, {label:'等權重（回測）', series:bt.ew, color:'#8B93A3'}
+  ].map(x=>({label:x.label,color:x.color,...ann(x.series)}));
+  const assetPts=P.names.map((n,i)=>({x:Math.sqrt(cov[i][i]*tradingDays)*100, y:mu[i]*tradingDays*100, label:n.length>14?n.slice(0,13)+'…':n}));
+  charts.frontier=new Chart(document.getElementById('frontierChart'),{
+    type:'scatter',
+    data:{datasets:[
+      {label:'效率前緣', data:front.map(p=>({x:p.vol*100,y:p.ret*100,w:p.w})), showLine:true, borderColor:'#45C4A0', backgroundColor:'#45C4A0', borderWidth:2, pointRadius:0, pointHoverRadius:5, tension:0.15, order:3},
+      {label:'個別策略', data:assetPts, borderColor:'#D9A54B', backgroundColor:'#D9A54B', pointRadius:5, pointLabel:true, order:2},
+      {label:'最大 Sharpe', data:[{x:front[iSh].vol*100,y:front[iSh].ret*100,label:'最大 Sharpe',w:front[iSh].w}], borderColor:'#E8685E', backgroundColor:'#E8685E', pointRadius:7, pointStyle:'star', pointLabel:true, order:1},
+      {label:'等權重（理論）', data:[{x:ew.vol*100,y:ew.ret*100,label:'等權重',w:ewW}], borderColor:'#5B9BD9', backgroundColor:'#5B9BD9', pointRadius:5, pointStyle:'rectRot', pointLabel:true, labelDy:12, order:1},
+      ...realized.map(r=>({label:r.label+'（實際）', data:[{x:r.vol*100,y:r.ret*100,label:r.label}], borderColor:r.color, backgroundColor:'transparent', borderWidth:2, pointRadius:6, pointStyle:'rectRot', pointLabel:true, labelDy:-2, order:1}))
+    ]},
+    options:{responsive:true, maintainAspectRatio:false,
+      scales:{x:{type:'linear', title:{display:true,text:'年化波動（%）',color:'#8B93A3'}, ticks:{color:'#5B6472'}, grid:{color:'#1D222B'}},
+              y:{type:'linear', title:{display:true,text:'預期年化報酬（%，算術）',color:'#8B93A3'}, ticks:{color:'#5B6472'}, grid:{color:'#1D222B'}}},
+      plugins:{legend:{labels:{color:'#8B93A3',boxWidth:12}},
+        tooltip:{callbacks:{label:c=>{ const d=c.raw; let t=`${c.dataset.label}：波動 ${d.x.toFixed(1)}%／報酬 ${d.y.toFixed(1)}%`; return d.w? [t,'權重：'+d.w.map((v,i)=>`${P.names[i].slice(0,10)} ${(v*100).toFixed(0)}%`).join('、')] : t; }}}}},
+    plugins:[pointLabelPlugin]
+  });
+  const palette=['#45C4A0','#D9A54B','#5B9BD9','#E8685E','#B78AE0','#7AC74F','#E88EB0','#8B93A3'];
+  charts.frontierW=new Chart(document.getElementById('frontierWChart'),{
+    type:'line',
+    data:{datasets:P.names.map((n,i)=>({label:n, data:front.map(p=>({x:p.vol*100,y:p.w[i]*100})), borderColor:palette[i%palette.length], backgroundColor:palette[i%palette.length]+'99', fill:true, pointRadius:0, borderWidth:1}))},
+    options:{responsive:true, maintainAspectRatio:false, interaction:{mode:'index',intersect:false}, parsing:false,
+      scales:{x:{type:'linear', min:front[0].vol*100, max:front[nF-1].vol*100, ticks:{color:'#5B6472',maxTicksLimit:10}, grid:{color:'#1D222B'}, title:{display:true,text:'前緣上各點的年化波動（%）',color:'#8B93A3'}},
+              y:{stacked:true, min:0, max:Math.max(100,maxLev*100), ticks:{color:'#5B6472'}, grid:{color:'#1D222B'}, title:{display:true,text:'權重（%）',color:'#8B93A3'}}},
+      plugins:{legend:{labels:{color:'#8B93A3',boxWidth:12}}}}
+  });
 }
 
 function renderMcTab(ctx){
