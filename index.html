@@ -872,6 +872,7 @@
           <h3>策略間歷史報酬相關係數矩陣</h3>
           <div class="heatmap-wrap"><div class="heatmap" id="corrHeatmap"></div></div>
         </div>
+        <div class="panel-card" id="distCard"></div>
       </div>
 
       <div class="tab-panel" id="tab-pbo">
@@ -3220,6 +3221,130 @@ function renderRebalanceTable(bt, evalDates, names){
   }).join('');
 }
 
+/* =====================================================================
+   策略報酬分布分析（個別策略／相關性分頁）
+   方法參考 Voltima_quant《量化101 EP08》：直方圖疊常態曲線（含對數縱軸）、偏度與超額峰度、
+   實際 vs 常態的占比、極端日數、「百年一遇」門檻與實際次數。
+   ===================================================================== */
+let distSelKey='s0';
+/* 常態下尾部機率 P(Z<z)：|z|>3 改用連分數，避免 erf 近似在極端尾部失去精度 */
+function normLowerTail(z){
+  if(z>-3) return normcdf(z);
+  const a=-z; let f=a;
+  for(let k=60;k>=1;k--) f=a+k/f;
+  return Math.exp(-0.5*a*a)/Math.sqrt(2*Math.PI)/f;
+}
+function fmtYears(y){
+  if(!isFinite(y)) return '—';
+  if(y<1) return '不到 1 年';
+  if(y<1e5) return '約 '+Math.round(y).toLocaleString('en-US')+' 年';
+  const e=Math.floor(Math.log10(y)), m=y/Math.pow(10,e);
+  const sup=String(e).split('').map(c=>'⁰¹²³⁴⁵⁶⁷⁸⁹'[+c]).join('');
+  return '約 '+m.toFixed(1)+'×10'+sup+' 年';
+}
+function distStats(arr, dates, td){
+  const n=arr.length, mu=mean(arr), sd=std(arr);
+  const exK=a=>kurtosis(a)-3;
+  const idxs=arr.map((v,i)=>i).sort((a,b)=>arr[a]-arr[b]);
+  const dropWorst=k=>{ const rm=new Set(idxs.slice(0,k)); return arr.filter((_,i)=>!rm.has(i)); };
+  const z=arr.map(v=>(v-mu)/sd);
+  const inside=k=>arr.filter((v,i)=>Math.abs(z[i])<=k).length/n;
+  const ext=[3,4,5].map(k=>({k, down:z.filter(x=>x<-k).length, up:z.filter(x=>x>k).length, expEach:n*normLowerTail(-k), yrs:1/(normLowerTail(-k)*td)}));
+  const pCentury=1/(100*td), zc=norminv(pCentury), thr=mu+sd*zc;
+  const hits=[]; arr.forEach((v,i)=>{ if(v<thr) hits.push(i); });
+  const byYear={}; hits.forEach(i=>{ const y=dates[i].getUTCFullYear(); byYear[y]=(byYear[y]||0)+1; });
+  const worst=idxs.slice(0,5).map(i=>({date:fmtDate(dates[i]), r:arr[i], z:z[i], yrs:1/(normLowerTail(z[i])*td)}));
+  const best=idxs[n-1];
+  return {n, mu, sd, skew:skewness(arr), exK:exK(arr), skew1:skewness(dropWorst(1)), exK1:exK(dropWorst(1)), skew3:skewness(dropWorst(3)), exK3:exK(dropWorst(3)),
+    min:arr[idxs[0]], minDate:fmtDate(dates[idxs[0]]), max:arr[best], maxDate:fmtDate(dates[best]),
+    cov:[1,2,3].map(k=>({k, act:inside(k), exp:2*normcdf(k)-1})), ext, century:{thr, exp:n*pCentury, act:hits.length, byYear}, worst};
+}
+function renderReturnDistCard(ctx){
+  const el=document.getElementById('distCard'); if(!el) return;
+  const {P, bt, bmList, evalDates, tradingDays}=ctx;
+  const evalN=bt.numEval;
+  const opts=[
+    ...P.names.map((n,i)=>({key:'s'+i, label:n.replace(/\s+/g,' '), group:'個別策略（全樣本）', arr:P.returns.map(r=>r[i]), dates:P.dates})),
+    {key:'dyn', label:DYN, group:'回測結果（評估期間）', arr:bt.dyn, dates:evalDates},
+    {key:'sta', label:STA, group:'回測結果（評估期間）', arr:bt.sta, dates:evalDates},
+    {key:'ew', label:'等權重配置', group:'回測結果（評估期間）', arr:bt.ew, dates:evalDates},
+    ...bmList.filter(b=>b.slice.length===evalN).map((b,j)=>({key:'b'+j, label:b.name+'（Benchmark）', group:'回測結果（評估期間）', arr:b.slice, dates:evalDates}))
+  ];
+  let cur=opts.find(o=>o.key===distSelKey); if(!cur){ cur=opts[0]; distSelKey=cur.key; }
+  if(charts.distLin){ charts.distLin.destroy(); delete charts.distLin; }
+  if(charts.distLog){ charts.distLog.destroy(); delete charts.distLog; }
+  const groups=[...new Set(opts.map(o=>o.group))];
+  const selHtml=`<select id="distSel" style="background:var(--panel-2);border:1px solid var(--border);border-radius:5px;color:var(--text);padding:6px 8px;font-size:12px;max-width:340px">${groups.map(g=>`<optgroup label="${g}">${opts.filter(o=>o.group===g).map(o=>`<option value="${o.key}" ${o.key===cur.key?'selected':''}>${o.label}</option>`).join('')}</optgroup>`).join('')}</select>`;
+  const head=`<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+      <div><h3>策略報酬分布分析</h3><p class="sub">看每日報酬到底像不像常態分布：中間是否太尖、尾巴是否太肥、極端日子比「常態」多出幾倍。方法參考 Voltima_quant《量化101 EP08》。</p></div>
+      <div>${selHtml}</div></div>`;
+  const bind=()=>{ const s=document.getElementById('distSel'); if(s) s.addEventListener('change',()=>{ distSelKey=s.value; renderReturnDistCard(ctx); }); };
+  const arr=cur.arr, td=tradingDays;
+  if(arr.length<30 || std(arr)<1e-9){ el.innerHTML=head+'<p class="sub">此標的報酬幾乎沒有波動（例如純現金）或樣本太少，無法做分布分析。</p>'; bind(); return; }
+  const st=distStats(arr, cur.dates, td);
+  const pc=(x,d=2)=>(x*100).toFixed(d)+'%';
+  const f2=x=>(x>=0?'':'−')+Math.abs(x).toFixed(2);
+  const kpi=(l,v,sub)=>`<div class="kpi"><div class="l">${l}</div><div class="v" style="font-size:16px">${v}</div>${sub?`<div style="font-size:10.5px;color:var(--text-dim);margin-top:3px">${sub}</div>`:''}</div>`;
+  const kpis=`<div class="kpi-strip" style="margin:12px 0">
+    ${kpi('樣本數（日）', st.n.toLocaleString('en-US'), cur.dates===P.dates? '全樣本，含回顧視窗期':'評估期間')}
+    ${kpi('平均日報酬', pc(st.mu,3))}
+    ${kpi('日標準差', pc(st.sd,3), '年化 '+pc(st.sd*Math.sqrt(td),1))}
+    ${kpi('偏度', f2(st.skew), st.skew<-0.3?'左尾較長（大跌較多）':st.skew>0.3?'右尾較長（大漲較多）':'接近對稱')}
+    ${kpi('超額峰度', f2(st.exK), '常態＝0；越大尾巴越肥')}
+    ${kpi('最差／最好一日', pc(st.min,1)+' ／ '+pc(st.max,1), st.minDate+' ／ '+st.maxDate)}
+  </div>`;
+  const stab=`<p class="sub" style="margin:0 0 12px">偏度與峰度由少數極端日子主導，穩不穩要看：去掉最差 1 日後，偏度 ${f2(st.skew1)}、超額峰度 ${f2(st.exK1)}；去掉最差 3 日後，偏度 ${f2(st.skew3)}、超額峰度 ${f2(st.exK3)}（原始：${f2(st.skew)}／${f2(st.exK)}）。數字變動越大，結論越不可靠。</p>`;
+  const covRows=st.cov.map(c=>`<tr><td>±${c.k} 個標準差內</td><td>${pc(c.act,1)}</td><td>${pc(c.exp,1)}</td><td>${c.act>c.exp?'<span style="color:var(--teal)">多於常態</span>':'<span style="color:var(--coral)">少於常態</span>'}</td></tr>`).join('');
+  const extRows=st.ext.map(e=>`<tr><td>超過 ${e.k} 個標準差</td><td>${e.down}</td><td>${e.up}</td><td>${e.expEach<0.01? e.expEach.toExponential(1) : e.expEach.toFixed(e.expEach<1?2:1)}</td><td>${e.expEach>0? (e.down/e.expEach>=1000? Math.round(e.down/e.expEach).toLocaleString('en-US') : (e.down/e.expEach).toFixed(1))+' 倍' : '—'}</td><td>${fmtYears(e.yrs)}</td></tr>`).join('');
+  const c=st.century; const yrs=Object.keys(c.byYear).sort();
+  const worstRows=st.worst.map(w=>`<tr><td>${w.date}</td><td class="neg">${pc(w.r,2)}</td><td>${w.z.toFixed(1)}</td><td>${fmtYears(w.yrs)}</td></tr>`).join('');
+  const body=`${kpis}${stab}
+    <div class="chart-box tall"><canvas id="distLinChart"></canvas></div>
+    <div class="chart-box tall" style="margin-top:14px"><canvas id="distLogChart"></canvas></div>
+    <div class="field-hint" style="margin-top:6px">上圖：每日報酬直方圖（柱）疊上同平均、同標準差的常態曲線（虛線）。下圖：同一張圖的縱軸取對數，貼地的常態曲線尾端被放大，真實日子在遠處仍零星出現。</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:18px;margin-top:16px">
+      <div><h3 style="font-size:13px">落在 ±k 個標準差內的日子占比</h3>
+        <table><thead><tr><th>範圍</th><th>實際</th><th>常態預期</th><th></th></tr></thead><tbody>${covRows}</tbody></table></div>
+      <div><h3 style="font-size:13px">歷史上最差的 5 個交易日</h3>
+        <table><thead><tr><th>日期</th><th>日報酬</th><th>z 值</th><th>常態下平均多久一次</th></tr></thead><tbody>${worstRows}</tbody></table></div>
+    </div>
+    <h3 style="font-size:13px;margin-top:16px">極端日子：實際 vs 常態預期</h3>
+    <div style="overflow-x:auto"><table><thead><tr><th>門檻</th><th>實際跌日</th><th>實際漲日</th><th>常態預期（每邊）</th><th>實際跌日 ÷ 預期</th><th>常態下每邊平均多久一次</th></tr></thead><tbody>${extRows}</tbody></table></div>
+    <p class="sub" style="margin:12px 0 0">「百年一遇」檢查：若日報酬是常態分布，單日報酬低於 <b>${pc(c.thr,2)}</b>（平均往下 ${Math.abs(norminv(1/(100*td))).toFixed(2)} 個標準差）應該一百年才一次，${st.n.toLocaleString('en-US')} 個交易日內預期約 <b>${c.exp.toFixed(2)}</b> 日；實際出現 <b>${c.act}</b> 日${c.exp>0&&c.act>0?`（約 ${(c.act/c.exp).toFixed(0)} 倍）`:''}${yrs.length? `，分布在 ${yrs.length} 個年份：${yrs.map(y=>y+'（'+c.byYear[y]+'）').join('、')}`:''}。</p>
+    <div class="sub" style="margin-top:12px;font-size:13px;line-height:1.75"><b style="color:#E6E9EF">怎麼看這些結果</b>
+      <ul style="margin:6px 0 0 18px;padding:0">
+        <li><b>中間太尖、尾巴太肥</b>是股票類報酬的常態：±1σ 內的占比高於 68%、超過 3σ 的日子多於常態預期，就是肥尾。超額峰度越大越肥。</li>
+        <li><b>倍數與年數</b>：「實際跌日 ÷ 預期」是常態尺量錯的程度；「常態下平均多久一次」的天文數字不是奇蹟，而是常態假設在尾部不成立。</li>
+        <li><b>σ 本身被極端日子撐大</b>：本表用含極端日的全樣本算標準差，等於把門檻推遠，所以倍數其實偏保守。</li>
+        <li><b>極端日子會成群</b>：看「百年一遇」落在哪些年份——集中在少數年份代表波動聚集，不是平均分散，也不是各日獨立。</li>
+        <li><b>偏度／峰度不穩定</b>：用上方「去掉最差 1／3 日」檢查；負偏度策略（賣波動率、賣選擇權類）平時看起來很穩，回測沒包含「那一次」就會低估風險。</li>
+        <li>報風險時別只報標準差：加上最差單日、最大回撤與壓力情境。以上為歷史資料的描述，不代表未來，不構成投資建議。</li>
+      </ul></div>`;
+  el.innerHTML=head+body; bind();
+
+  // 直方圖
+  const nb=80, mn=Math.min(...arr), mx=Math.max(...arr), w=(mx-mn)/nb||1e-9;
+  const counts=new Array(nb).fill(0); arr.forEach(v=>{ let b=Math.floor((v-mn)/w); if(b>=nb)b=nb-1; counts[b]++; });
+  const sd1=st.sd*100, mu1=st.mu*100;
+  const pdf=x=>Math.exp(-0.5*((x-mu1)/sd1)**2)/(sd1*Math.sqrt(2*Math.PI));
+  const centers=counts.map((_,i)=>(mn+w*(i+0.5))*100), wPct=w*100;
+  const dens=counts.map(cn=>cn/(st.n*wPct));
+  const xsC=Array.from({length:240},(_,i)=>mn*100+(mx-mn)*100*i/239);
+  const mk=(log)=>({
+    data:{datasets:[
+      {type:'bar', label:'實際每日報酬', data:centers.map((x,i)=>({x,y: log&&dens[i]===0? null : dens[i]})), backgroundColor:'rgba(69,196,160,.45)', borderColor:'rgba(69,196,160,.8)', borderWidth:1, barPercentage:1, categoryPercentage:1, order:2},
+      {type:'line', label:'常態分布（同平均與標準差）', data:xsC.map(x=>({x,y:pdf(x)})), borderColor:'#E8685E', borderDash:[6,4], borderWidth:1.8, pointRadius:0, fill:false, tension:0.3, order:1}
+    ]},
+    options:{responsive:true, maintainAspectRatio:false, parsing:false, animation:false,
+      scales:{x:{type:'linear', min:mn*100-wPct, max:mx*100+wPct, ticks:{color:'#8B93A3',callback:v=>v.toFixed(0)+'%'}, grid:{color:'#1D222B'}, title:{display:true,text:'單日報酬 (%)',color:'#8B93A3'}},
+              y: log? {type:'logarithmic', min:0.3/(st.n*wPct), ticks:{display:false}, grid:{color:'#1D222B'}, title:{display:true,text:'機率密度（對數）',color:'#8B93A3'}}
+                    : {beginAtZero:true, ticks:{display:false}, grid:{color:'#1D222B'}, title:{display:true,text:'機率密度',color:'#8B93A3'}}},
+      plugins:{legend:{labels:{color:'#E7EAEE',boxWidth:12}}, tooltip:{enabled:false}, title:{display:true, text:log?'縱軸取對數（看尾部）':'線性縱軸', color:'#B4BBC8', font:{size:12}}}}
+  });
+  charts.distLin=new Chart(document.getElementById('distLinChart'), mk(false));
+  charts.distLog=new Chart(document.getElementById('distLogChart'), mk(true));
+}
+
 function renderStrategiesTab(ctx){
   const {stratStats,bmList,corr,P,B}=ctx;
   const tbody=document.querySelector('#strategyTable tbody');
@@ -3241,17 +3366,21 @@ function renderStrategiesTab(ctx){
 
   const N=P.names.length;
   const hm=document.getElementById('corrHeatmap');
-  hm.style.gridTemplateColumns=`110px repeat(${N},1fr)`;
-  let html='<div></div>'+P.names.map(n=>`<div class="hm-label" style="justify-content:center;text-align:center;">${n}</div>`).join('');
+  // 矩陣縮小：固定欄寬（不再撐滿整個卡片），欄標題用編號＋縮寫、列標題顯示全名，完整名稱可由滑鼠停留查看
+  const cellW=Math.max(40, Math.min(54, Math.floor(560/Math.max(N,1))));
+  hm.style.gridTemplateColumns=`150px repeat(${N},${cellW}px)`;
+  hm.style.width='fit-content';
+  let html='<div></div>'+P.names.map((n,i)=>`<div class="hm-label" title="${n}" style="justify-content:center;text-align:center;height:22px;font-size:11px;color:var(--text);">${i+1}</div>`).join('');
   for(let a=0;a<N;a++){
-    html+=`<div class="hm-label">${P.names[a]}</div>`;
+    html+=`<div class="hm-label" title="${P.names[a]}" style="font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;line-height:30px;">${a+1}. ${P.names[a].replace(/\s+/g,' ')}</div>`;
     for(let b=0;b<N;b++){
       const v=corr[a][b];
       const color= v>=0 ? `rgba(69,196,160,${Math.abs(v)*0.85+0.1})` : `rgba(232,104,94,${Math.abs(v)*0.85+0.1})`;
-      html+=`<div class="hm-cell" style="background:${color};">${v.toFixed(2)}</div>`;
+      html+=`<div class="hm-cell" title="${P.names[a]} × ${P.names[b]}" style="background:${color};height:30px;min-width:0;aspect-ratio:auto;font-size:10px;">${v.toFixed(2)}</div>`;
     }
   }
   hm.innerHTML=html;
+  renderReturnDistCard(ctx);
 }
 
 /* =====================================================================
