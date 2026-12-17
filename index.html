@@ -403,8 +403,13 @@
           <input type="number" id="p_lookback" value="250">
         </div>
         <div>
-          <label>再平衡週期 (天)</label>
-          <input type="number" id="p_rebal" value="60">
+          <label>再平衡週期（每期第一個交易日）</label>
+          <select id="p_rebal">
+            <option value="12">每年</option>
+            <option value="6">每半年</option>
+            <option value="3" selected>每季</option>
+            <option value="1">每月</option>
+          </select>
         </div>
       </div>
       <div class="row2">
@@ -578,7 +583,7 @@
         <details open>
           <summary>配置方法介紹（03 配置方法）</summary>
           <div class="g-body">
-            <p>六種方法共用同一套滾動回測引擎：每隔「再平衡週期」個交易日，用過去「回顧視窗」內的日報酬重新計算目標權重；兩次再平衡之間，權重隨各策略報酬自然漂移。差別只在<b>每次再平衡時怎麼決定權重</b>，以及各方法需要估計哪些統計量。</p>
+            <p>六種方法共用同一套滾動回測引擎：在每個再平衡日（年／半年／季／月的第一個交易日），用過去「回顧視窗」內的日報酬重新計算目標權重；兩次再平衡之間，權重隨各策略報酬自然漂移。差別只在<b>每次再平衡時怎麼決定權重</b>，以及各方法需要估計哪些統計量。</p>
             <table>
               <tr><th>方法</th><th>需要估計</th><th>核心目標</th><th>主要風險</th></tr>
               <tr><td>固定比例</td><td>無</td><td>回到自訂比例</td><td>比例本身可能是事後挑選</td></tr>
@@ -660,7 +665,7 @@
               <li><b>02 策略與 Benchmark</b>：左欄為可選池、右欄為已選；按 ＋ 加入、✕ 移出。策略至少要有 1 個，Benchmark 至少 1 個。</li>
               <li><b>回測起訖日</b>：限制使用的資料區間；注意區間前段會先被「回顧視窗」消耗掉，評估績效從回顧視窗之後才開始。</li>
               <li><b>回顧視窗</b>：每次優化用過去幾個交易日估計期望報酬與共變異數。越短越敏感、越長越穩定但反應慢。</li>
-              <li><b>再平衡週期</b>：每隔幾個交易日重新求解一次權重；期間內權重隨報酬自然漂移。</li>
+              <li><b>再平衡週期</b>：可選每年、每半年、每季、每月；實際在每一期的第一個交易日（年＝每年 1 月、半年＝1／7 月、季＝1／4／7／10 月、月＝月初）重新求解並調整權重，期間內權重隨報酬自然漂移。回測第一天一律先建立初始配置。當日用的權重只看再平衡日以前的資料，沒有偷看未來。</li>
               <li><b>配置方法</b>：見上方「配置方法介紹」。凱利、HRP、CVaR 有各自的方法參數，選定後會出現在選單下方；除了 MPT 與固定比例，其餘方法可用「套用個別策略上下限」開關決定是否受 04 的上下限約束。</li>
               <li><b>λ 風險厭惡係數</b>：只用於 MPT。目標為最大化 μᵀw − (λ/2)·wᵀΣw。λ 越大越偏重降低風險，越小越追求報酬。</li>
               <li><b>最大總槓桿</b>：各策略權重總和上限（1.0 = 100% 持倉；1.5 = 150%）。</li>
@@ -1337,7 +1342,29 @@ function parseSheetData(ws){
 /* =====================================================================
    BACKTEST ENGINE
    ===================================================================== */
-function runBacktest(returns, lookback, rebalPeriod, lambda, lb, ub, maxLev){
+/* 再平衡日程：以「每期第一個交易日」為再平衡日（日曆對齊：每年 1 月、每半年 1/7 月、每季 1/4/7/10 月、每月月初）。
+   rebalMonths ∈ {1,3,6,12}（每幾個月一期）。旗標陣列與 P.dates 逐列對齊，回測中 flag[i]=1 代表第 i 列是新一期的第一個交易日。 */
+const REB_OPTIONS=[1,3,6,12];
+const REB_NAMES={1:'每月',3:'每季',6:'每半年',12:'每年'};
+function snapRebal(v){
+  v=Number(v); let best=REB_OPTIONS[0], bd=Infinity;
+  REB_OPTIONS.forEach(o=>{ const d=Math.abs(o-v); if(d<bd){bd=d;best=o;} });
+  return best;
+}
+let REB_DATES=null, REB_CACHE={};
+function setRebalDates(dates){ REB_DATES=dates; REB_CACHE={}; }
+function getRebFlags(months){
+  const m=snapRebal(months);
+  if(REB_CACHE[m]) return REB_CACHE[m];
+  const n=REB_DATES.length, f=new Uint8Array(n);
+  const key=d=>{ const y=d.getUTCFullYear(), mo=d.getUTCMonth(); return y*12+Math.floor(mo/m)*m; };
+  let prev=null;
+  for(let i=0;i<n;i++){ const k=key(REB_DATES[i]); if(k!==prev){ f[i]=1; prev=k; } }
+  return (REB_CACHE[m]=f);
+}
+
+function runBacktest(returns, lookback, rebalMonths, lambda, lb, ub, maxLev){
+  const reb=getRebFlags(rebalMonths);
   const T=returns.length, N=returns[0].length;
   const numEval=T-lookback;
   if(numEval<=1) throw new Error('滾動回顧視窗超過資料長度，請縮小視窗');
@@ -1354,7 +1381,7 @@ function runBacktest(returns, lookback, rebalPeriod, lambda, lb, ub, maxLev){
 
   for(let i=lookback;i<T;i++){
     const idx=i-lookback;
-    if(idx % rebalPeriod===0){
+    if(idx===0 || reb[i]){
       const win=returns.slice(i-lookback,i);
       const wOpt=allocate(win, lb, ub, maxLev, lambda);
       if(wOpt) curDyn=wOpt;
@@ -1374,14 +1401,15 @@ function runBacktest(returns, lookback, rebalPeriod, lambda, lb, ub, maxLev){
   return {dyn, sta, ew, wHistDyn, wStatic, numEval, rebalanceLog};
 }
 
-function runFastBacktest(returns, winLen, lambda, rebalPeriod, maxLev, lb, ub, maxLookbackAlign, stats){
+function runFastBacktest(returns, winLen, lambda, reb, maxLev, lb, ub, maxLookbackAlign, stats){
+  // reb：與 returns 逐列對齊的再平衡旗標（getRebFlags 的結果，必要時依切片位置 slice）
   const T=returns.length, N=lb.length;
   const outLen=T-maxLookbackAlign;
   const p=new Array(outLen).fill(0);
   let curW=new Array(N).fill(maxLev/N);
   for(let i=maxLookbackAlign;i<T;i++){
     const idx=i-maxLookbackAlign;
-    if(idx % rebalPeriod===0){
+    if(idx===0 || reb[i]){
       const start=i-winLen;
       const win=returns.slice(start,i);
       const wOpt=allocate(win, lb, ub, maxLev, lambda);
@@ -1442,7 +1470,7 @@ function computePBODSR(returns, baseParams, paramCombos, defs, tradingDays, onPr
   const trials=paramCombos.map((ov,i)=>{
     if(onProgress) onProgress(`PBO 網格回測 ${i+1}/${numTrials}`);
     const eff=applyGridOverrides(lookback, rebal, lambda, maxLev, lb, ub, ov);
-    return runFastBacktest(returns, eff.effLookback, eff.effLambda, eff.effRebal, eff.effMaxLev, eff.effLb, eff.effUb, maxLookback);
+    return runFastBacktest(returns, eff.effLookback, eff.effLambda, getRebFlags(eff.effRebal), eff.effMaxLev, eff.effLb, eff.effUb, maxLookback);
   });
 
   const S=10;
@@ -1503,11 +1531,11 @@ function computePBODSR(returns, baseParams, paramCombos, defs, tradingDays, onPr
    情況下，是否仍能維持樣本外績效（而不是只在單一固定參數、單一樣本內最適
    下看起來好看）。
    ===================================================================== */
-function fixedWeightBacktest(rows, w0, rebalPeriod){
+function fixedWeightBacktest(rows, w0, reb){
   const N=w0.length; const out=new Array(rows.length);
   let cur=w0.slice();
   for(let i=0;i<rows.length;i++){
-    if(i % rebalPeriod===0) cur=w0.slice();
+    if(i===0 || reb[i]) cur=w0.slice();
     const today=rows[i]; let r=0;
     for(let j=0;j<N;j++) r+=cur[j]*today[j];
     out[i]=r;
@@ -1544,7 +1572,7 @@ function runWalkForward(returns, isLen, oosLen, baseParams, paramCombos, defs, s
     let bestScore=-Infinity, bestCombo=paramCombos[0], bestIsMetrics=null;
     paramCombos.forEach(ov=>{
       const eff=applyGridOverrides(lookback, rebal, lambda, maxLev, lb, ub, ov);
-      const p=runFastBacktest(sliceIS, eff.effLookback, eff.effLambda, eff.effRebal, eff.effMaxLev, eff.effLb, eff.effUb, maxLookback);
+      const p=runFastBacktest(sliceIS, eff.effLookback, eff.effLambda, getRebFlags(eff.effRebal).slice(dataStart, seg.isEnd), eff.effMaxLev, eff.effLb, eff.effUb, maxLookback);
       if(p.length<10) return;
       const m=computeMetrics(p, tradingDays, riskFree);
       const score=m[selectMetric];
@@ -1552,7 +1580,7 @@ function runWalkForward(returns, isLen, oosLen, baseParams, paramCombos, defs, s
     });
     let bestEff=applyGridOverrides(lookback, rebal, lambda, maxLev, lb, ub, bestCombo);
     if(!bestIsMetrics){
-      const p=runFastBacktest(sliceIS, bestEff.effLookback, bestEff.effLambda, bestEff.effRebal, bestEff.effMaxLev, bestEff.effLb, bestEff.effUb, maxLookback);
+      const p=runFastBacktest(sliceIS, bestEff.effLookback, bestEff.effLambda, getRebFlags(bestEff.effRebal).slice(dataStart, seg.isEnd), bestEff.effMaxLev, bestEff.effLb, bestEff.effUb, maxLookback);
       bestIsMetrics=computeMetrics(p, tradingDays, riskFree);
       bestScore=bestIsMetrics[selectMetric];
     }
@@ -1561,18 +1589,19 @@ function runWalkForward(returns, isLen, oosLen, baseParams, paramCombos, defs, s
     if(onProgress) onProgress(`WFA 區段 ${k+1}/${segmentsMeta.length}：套用最佳參數（${label}）跑樣本外...`);
     const sliceProd=returns.slice(dataStart, seg.oosEnd); // 長度 = maxLookback+isLen+oosLen
     const fbStats={total:0, fail:0};
-    const prodOut=runFastBacktest(sliceProd, bestEff.effLookback, bestEff.effLambda, bestEff.effRebal, bestEff.effMaxLev, bestEff.effLb, bestEff.effUb, maxLookback, fbStats);
+    const prodOut=runFastBacktest(sliceProd, bestEff.effLookback, bestEff.effLambda, getRebFlags(bestEff.effRebal).slice(dataStart, seg.oosEnd), bestEff.effMaxLev, bestEff.effLb, bestEff.effUb, maxLookback, fbStats);
     const oosReturns=prodOut.slice(isLen);
     const oosMetrics= oosReturns.length>1 ? computeMetrics(oosReturns, tradingDays, riskFree) : null;
 
     // 基準：等權重（1/N）與「僅用該段 IS 資料求一次 MPT 後持有」的 IS 靜態 MPT，皆跑同一段 OOS
     const oosRows=returns.slice(seg.isEnd, seg.oosEnd);
     const Nn=oosRows[0].length;
-    const ewOos=fixedWeightBacktest(oosRows, new Array(Nn).fill(1/Nn), rebal);
+    const rebOos=getRebFlags(rebal).slice(seg.isEnd, seg.oosEnd);
+    const ewOos=fixedWeightBacktest(oosRows, new Array(Nn).fill(1/Nn), rebOos);
     const isRows=returns.slice(seg.isStart, seg.isEnd);
     let wIs=allocate(isRows, lb, ub, maxLev, lambda);
     if(!wIs) wIs=new Array(Nn).fill(maxLev/Nn);
-    const isStaticOos=fixedWeightBacktest(oosRows, wIs, rebal);
+    const isStaticOos=fixedWeightBacktest(oosRows, wIs, rebOos);
     allEwOos.push(...ewOos); allIsStaticOos.push(...isStaticOos);
     const ewMetrics= ewOos.length>1 ? computeMetrics(ewOos, tradingDays, riskFree) : null;
     const isStaticMetrics= isStaticOos.length>1 ? computeMetrics(isStaticOos, tradingDays, riskFree) : null;
@@ -2295,7 +2324,15 @@ function presetApply(d){
   if(mb.miss.length) notes.push('資料中找不到 Benchmark：'+mb.miss.join('、'));
   renderStrategyPools(); renderBenchmarkPools();
   // 一般參數
-  Object.keys(d.inputs||{}).forEach(id=>{ if(g(id)) g(id).value=d.inputs[id]; });
+  Object.keys(d.inputs||{}).forEach(id=>{
+    if(!g(id)) return;
+    let v=d.inputs[id];
+    if(id==='p_rebal'){ // 舊版存檔為交易日數：換算成最接近的日曆週期
+      const n=Number(v); v = n>=1&&n<=12&&[1,3,6,12].includes(n) ? n : (n<=40?1:n<=126?3:n<=190?6:12);
+      if(n>12) notes.push('再平衡週期舊版存檔為 '+n+' 個交易日，已換算為 '+REB_NAMES[v]);
+    }
+    g(id).value=v;
+  });
   refreshSelectionState();
   // 各策略上下限（依名稱）
   getSelectedStrategies().names.forEach((n,k)=>{
@@ -2463,7 +2500,8 @@ function runPipeline(){
     const tradingDays=parseFloat(document.getElementById('p_tradingDays').value)||250;
     const riskFree=(parseFloat(document.getElementById('p_rf').value)||0)/100;
     const lookback=parseInt(document.getElementById('p_lookback').value)||250;
-    const rebal=parseInt(document.getElementById('p_rebal').value)||60;
+    const rebal=snapRebal(parseInt(document.getElementById('p_rebal').value)||3);
+    setRebalDates(P.dates);
     const maxLev=parseFloat(document.getElementById('p_maxlev').value)||1;
     const lambda=parseFloat(document.getElementById('p_lambda').value)||1;
     const sumLb=lb.reduce((a,b)=>a+b,0), sumUb=ub.reduce((a,b)=>a+b,0);
@@ -2570,7 +2608,7 @@ function renderResults(ctx){
 
   document.getElementById('resTitle').textContent=`${P.names.length} 策略動態配置回測結果`;
   document.getElementById('resMeta').textContent=
-    `評估期間 ${fmtDate(evalDates[0])} 至 ${fmtDate(evalDates[evalDates.length-1])} ・ 回顧視窗 ${lookback} 天 ・ 再平衡週期 ${rebal} 天 ・ λ=${lambda} ・ 總槓桿上限 ${maxLev}`;
+    `評估期間 ${fmtDate(evalDates[0])} 至 ${fmtDate(evalDates[evalDates.length-1])} ・ 回顧視窗 ${lookback} 天 ・ 再平衡週期 ${REB_NAMES[rebal]}（每期第一個交易日） ・ λ=${lambda} ・ 總槓桿上限 ${maxLev}`;
 
   const kpis=[
     kpiCard(DYN+' CAGR', fmtPct(dynMetrics.cagr), dynMetrics.cagr>=0?'pos':'neg'),
@@ -3146,7 +3184,7 @@ function renderRebalanceTable(bt, evalDates, names){
   thead.innerHTML='<th>#</th><th>再平衡日期</th>'+names.map(n=>`<th>${n}</th>`).join('')+'<th>總槓桿</th>';
   const log=bt.rebalanceLog;
   document.getElementById('rebalSub').textContent=
-    `每次再平衡日期與當次求解出的各策略配置比例（共 ${log.length} 次再平衡）`;
+    `每次再平衡日期（每期第一個交易日）與當次求解出的各策略配置比例（共 ${log.length} 次再平衡）`;
   tbody.innerHTML=log.map((r,k)=>{
     const total=r.weights.reduce((a,b)=>a+b,0);
     const cells=r.weights.map(w=>`<td>${fmtPct(w,1)}</td>`).join('');
@@ -3197,7 +3235,7 @@ function getAxisDefs(ctx){
   const {P, lb, ub, maxLev}=ctx;
   const defs=[
     {id:'lookback', label:'回顧視窗（天）', min:60, max:500, round:true},
-    {id:'rebal', label:'再平衡週期（天）', min:20, max:120, round:true},
+    {id:'rebal', label:'再平衡週期（每幾個月）', min:1, max:12, round:true},
     {id:'lambda', label:'λ 風險厭惡係數', min:0.3, max:3, round:false},
   ];
   P.names.forEach((name,i)=>{
@@ -3288,7 +3326,7 @@ function applyGridOverrides(baseLookback, baseRebal, baseLambda, baseMaxLev, bas
   Object.keys(overrides||{}).forEach(axisId=>{
     const v=overrides[axisId];
     if(axisId==='lookback') effLookback=Math.max(5,Math.round(v));
-    else if(axisId==='rebal') effRebal=Math.max(1,Math.round(v));
+    else if(axisId==='rebal') effRebal=snapRebal(v);
     else if(axisId==='lambda') effLambda=Math.max(1e-3,v);
     else if(axisId.startsWith('wt_')){
       const i=parseInt(axisId.slice(3),10);
@@ -3307,7 +3345,7 @@ function comboLabel(overrides, defs){
   return keys.map(k=>{
     const d=defs.find(x=>x.id===k);
     const label=d? d.label.replace(/（.*?）/,'').replace(/\s+/g,' ').trim() : k;
-    return `${label}=${fmtNum(overrides[k])}`;
+    return k==='rebal' ? `${label}=${REB_NAMES[snapRebal(overrides[k])]}` : `${label}=${fmtNum(overrides[k])}`;
   }).join('、');
 }
 
@@ -3330,7 +3368,7 @@ function evalBacktestForParams(ctx, overrides){
   const eff=applyGridOverrides(lookback, rebal, lambda, maxLev, lb, ub, overrides);
   if(eff.effLookback>=P.returns.length-5) return null;
   const st={total:0, fail:0};
-  const p=runFastBacktest(P.returns, eff.effLookback, eff.effLambda, eff.effRebal, eff.effMaxLev, eff.effLb, eff.effUb, eff.effLookback, st);
+  const p=runFastBacktest(P.returns, eff.effLookback, eff.effLambda, getRebFlags(eff.effRebal), eff.effMaxLev, eff.effLb, eff.effUb, eff.effLookback, st);
   if(!p || p.length<10) return null;
   const m=computeMetrics(p, tradingDays, riskFree);
   m.fbRate= st.total? st.fail/st.total*100 : 0;
