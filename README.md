@@ -102,3 +102,24 @@ A: 可以，在同一個 Settings → Pages 頁面的 Custom domain 欄位設定
 - **一次性設定**：本 repo Settings → Secrets and variables → Actions 新增 `SOURCE_REPOS_TOKEN`（fine-grained PAT，
   對上述 3 個 repo 授權 Contents: Read-only）。第一次建議用 Actions → weekly-update-data → Run workflow（dry_run=true）
   檢查 artifact，確認沒問題再讓排程自動 commit。
+
+---
+
+## 五、可切換配置方法（分支 `feature/multi-method-allocation`）
+
+側欄「03 配置方法與回測核心參數」可以選擇配置方法。所有方法共用同一套滾動回測引擎：每 N 天（再平衡週期）用前 M 天（回顧視窗）的資料重算目標權重，之間讓權重隨報酬漂移。PBO／DSR、WFA、蒙地卡羅與 GK 分析都會套用目前選的方法。
+
+| 方法 | 目標 | 方法參數 | 上下限 |
+|---|---|---|---|
+| MPT | 最大化 μ′w − (λ/2)·w′Σw，總和 = 總槓桿 | λ | 一律套用 |
+| 固定比例 | 每次再平衡回到自訂比例（自動正規化） | 各策略權重 | 不套用 |
+| 等權重 | 1/N | — | 可開關（開啟時投影到可行區間） |
+| 凱利 | 最大化 μ′w − w′Σw／(2c)，總曝險 ≤ 總槓桿，剩餘視為現金（報酬 0） | 凱利比例 c | 可開關 |
+| HRP | 層級風險平價（López de Prado 2016）：相關距離分群 → 準對角化 → 遞迴二分 | 連結方式（single／complete／average） | 可開關 |
+| CVaR | 最小化歷史模擬 CVaR（Rockafellar–Uryasev），可加報酬權衡 −κ·μ′w | 信賴水準 α、κ | 可開關 |
+
+注意：
+- 凱利的最佳槓桿常大於 1。總槓桿上限設 1 時通常會被上限卡住，結果接近 MPT。
+- HRP 會把波動幾乎為 0 的資產（如 Cash）排除在分群外，只給下限。
+- CVaR 每次再平衡要迭代求解，比其他方法慢；開 PBO／WFA 時請縮小參數網格。
+- 「效率前緣」分頁仍是 MPT 的均值–變異數前緣，與選擇的方法無關。
