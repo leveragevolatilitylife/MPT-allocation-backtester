@@ -837,6 +837,7 @@
           <div class="field-hint" style="margin-top:12px;">滾動年化報酬走勢與「累積淨值走勢」同步縮放（圖上拖曳可框選放大，雙擊重設）；下方統計表與分佈圖仍以全區間計算。</div>
           <div class="chart-box tall" style="margin-top:6px;"><canvas id="rollLineChart"></canvas></div>
           <div class="chart-box" style="margin-top:14px;"><canvas id="rollHistChart"></canvas></div>
+          <div class="field-hint" style="margin-top:6px;">實線＝平滑核密度估計（實際分布）；虛線＝用該配置滾動報酬的平均與標準差畫出的常態分布。實線與虛線差越多，代表報酬越偏態或厚尾，只看平均與標準差會失真。</div>
         </div>
         <div class="panel-card">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
@@ -3183,17 +3184,25 @@ function renderRollingReturnsPanel(ctx){
     if(charts.rollHist) charts.rollHist.destroy();
     charts.rollHist=new Chart(document.getElementById('rollHistChart'), {
       type:'line',
-      data:{ datasets: allSeries.map((_,i)=>({
-        label:names[i], data:xs.map((x,k)=>({x,y:dens[i][k]})),
-        borderColor:colors[i], backgroundColor:colors[i]+'26', borderWidth:i===0?2.4:1.8,
-        pointRadius:0, pointHoverRadius:0, fill:'origin', tension:0.4, order:i
-      }))},
+      data:{ datasets: [
+        ...allSeries.map((_,i)=>({
+          label:names[i], data:xs.map((x,k)=>({x,y:dens[i][k]})),
+          borderColor:colors[i], backgroundColor:colors[i]+'26', borderWidth:i===0?2.4:1.8,
+          pointRadius:0, pointHoverRadius:0, fill:'origin', tension:0.4, order:i
+        })),
+        // 常態分布對照（虛線）：以各配置滾動報酬的平均與標準差畫出，偏離越大代表越不像常態（偏態／厚尾）
+        ...allSeries.map((series,i)=>{
+          const mu=mean(series), sd=std(series)||1e-9;
+          return { label:names[i]+'（常態）', data:xs.map(x=>({x, y:Math.exp(-0.5*((x-mu)/sd)**2)/(sd*Math.sqrt(2*Math.PI))})),
+            borderColor:colors[i], borderDash:[6,4], borderWidth:1.5, pointRadius:0, pointHoverRadius:0, fill:false, tension:0.4, order:10+i };
+        })
+      ]},
       options:{
         responsive:true, maintainAspectRatio:false, parsing:false, animation:false,
         interaction:{mode:'nearest', intersect:false},
         scales:{
           x:{type:'linear', min:Math.floor(xs[0]/10)*10, max:Math.ceil(xs[xs.length-1]/10)*10, ticks:{color:'#8B93A3', callback:v=>Math.round(v)+'%'}, grid:{color:'#1D222B'}, title:{display:true,text:'滾動年化報酬率 (%)',color:'#8B93A3'}},
-          y:{beginAtZero:true, ticks:{display:false}, grid:{color:'#1D222B'}, title:{display:true,text:'機率密度（平滑核密度估計）',color:'#8B93A3'}}
+          y:{beginAtZero:true, ticks:{display:false}, grid:{color:'#1D222B'}, title:{display:true,text:'機率密度',color:'#8B93A3'}}
         },
         plugins:{legend:{labels:{color:'#E7EAEE', boxWidth:12}}, tooltip:{enabled:false}}
       }
