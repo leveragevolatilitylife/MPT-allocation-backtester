@@ -1,4 +1,4 @@
-# 動態 MPT 資產配置回測平台 — GitHub Pages 部署說明
+# 量化資產配置回測平台 — GitHub Pages 部署說明
 
 這個資料夾就是要上傳到新 GitHub repo 的全部內容：
 
