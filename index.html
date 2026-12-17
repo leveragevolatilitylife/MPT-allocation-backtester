@@ -858,6 +858,7 @@
           </div>
           <div class="chart-box tall" style="margin-top:14px;"><canvas id="yearlyChart"></canvas></div>
         </div>
+        <div class="panel-card" id="allocDistCard"></div>
       </div>
 
       <div class="tab-panel" id="tab-strategies">
@@ -2960,6 +2961,7 @@ function renderOverviewTab(ctx){
   const labels=evalDates.map(d=>fmtDate(d));
 
   renderSummaryTable(ctx);
+  renderAllocDistCard(ctx);
 
   charts.eq=new Chart(document.getElementById('eqChart'), {
     type:'line',
@@ -3226,7 +3228,7 @@ function renderRebalanceTable(bt, evalDates, names){
    方法參考 Voltima_quant《量化101 EP08》：直方圖疊常態曲線（含對數縱軸）、偏度與超額峰度、
    實際 vs 常態的占比、極端日數、「百年一遇」門檻與實際次數。
    ===================================================================== */
-let distSelKey='s0';
+let distSelMap={strat:'s0', alloc:'dyn'};
 /* 常態下尾部機率 P(Z<z)：|z|>3 改用連分數，避免 erf 近似在極端尾部失去精度 */
 function normLowerTail(z){
   if(z>-3) return normcdf(z);
@@ -3259,26 +3261,28 @@ function distStats(arr, dates, td){
     min:arr[idxs[0]], minDate:fmtDate(dates[idxs[0]]), max:arr[best], maxDate:fmtDate(dates[best]),
     cov:[1,2,3].map(k=>({k, act:inside(k), exp:2*normcdf(k)-1})), ext, century:{thr, exp:n*pCentury, act:hits.length, byYear}, worst};
 }
-function renderReturnDistCard(ctx){
-  const el=document.getElementById('distCard'); if(!el) return;
+function renderDistCard(ctx, cfg){
+  const el=document.getElementById(cfg.elId); if(!el) return;
+  const pfx=cfg.pfx;
   const {P, bt, bmList, evalDates, tradingDays}=ctx;
   const evalN=bt.numEval;
-  const opts=[
+  const optsAll=[
     ...P.names.map((n,i)=>({key:'s'+i, label:n.replace(/\s+/g,' '), group:'個別策略（全樣本）', arr:P.returns.map(r=>r[i]), dates:P.dates})),
     {key:'dyn', label:DYN, group:'回測結果（評估期間）', arr:bt.dyn, dates:evalDates},
     {key:'sta', label:STA, group:'回測結果（評估期間）', arr:bt.sta, dates:evalDates},
     {key:'ew', label:'等權重配置', group:'回測結果（評估期間）', arr:bt.ew, dates:evalDates},
     ...bmList.filter(b=>b.slice.length===evalN).map((b,j)=>({key:'b'+j, label:b.name+'（Benchmark）', group:'回測結果（評估期間）', arr:b.slice, dates:evalDates}))
   ];
-  let cur=opts.find(o=>o.key===distSelKey); if(!cur){ cur=opts[0]; distSelKey=cur.key; }
-  if(charts.distLin){ charts.distLin.destroy(); delete charts.distLin; }
-  if(charts.distLog){ charts.distLog.destroy(); delete charts.distLog; }
+  const opts= cfg.kind==='alloc'? optsAll.filter(o=>o.group.indexOf('回測結果')===0) : optsAll;
+  let cur=opts.find(o=>o.key===distSelMap[cfg.kind]); if(!cur){ cur=opts[0]; distSelMap[cfg.kind]=cur.key; }
+  if(charts[pfx+'Lin']){ charts[pfx+'Lin'].destroy(); delete charts[pfx+'Lin']; }
+  if(charts[pfx+'Log']){ charts[pfx+'Log'].destroy(); delete charts[pfx+'Log']; }
   const groups=[...new Set(opts.map(o=>o.group))];
-  const selHtml=`<select id="distSel" style="background:var(--panel-2);border:1px solid var(--border);border-radius:5px;color:var(--text);padding:6px 8px;font-size:12px;max-width:340px">${groups.map(g=>`<optgroup label="${g}">${opts.filter(o=>o.group===g).map(o=>`<option value="${o.key}" ${o.key===cur.key?'selected':''}>${o.label}</option>`).join('')}</optgroup>`).join('')}</select>`;
+  const selHtml=`<select id="${pfx}Sel" style="background:var(--panel-2);border:1px solid var(--border);border-radius:5px;color:var(--text);padding:6px 8px;font-size:12px;max-width:340px">${groups.map(g=>`<optgroup label="${g}">${opts.filter(o=>o.group===g).map(o=>`<option value="${o.key}" ${o.key===cur.key?'selected':''}>${o.label}</option>`).join('')}</optgroup>`).join('')}</select>`;
   const head=`<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
-      <div><h3>策略報酬分布分析</h3><p class="sub">看每日報酬到底像不像常態分布：中間是否太尖、尾巴是否太肥、極端日子比「常態」多出幾倍。方法參考 Voltima_quant《量化101 EP08》。</p></div>
+      <div><h3>${cfg.title}</h3><p class="sub">${cfg.sub}方法參考 Voltima_quant《量化101 EP08》。</p></div>
       <div>${selHtml}</div></div>`;
-  const bind=()=>{ const s=document.getElementById('distSel'); if(s) s.addEventListener('change',()=>{ distSelKey=s.value; renderReturnDistCard(ctx); }); };
+  const bind=()=>{ const s=document.getElementById(pfx+'Sel'); if(s) s.addEventListener('change',()=>{ distSelMap[cfg.kind]=s.value; renderDistCard(ctx,cfg); }); };
   const arr=cur.arr, td=tradingDays;
   if(arr.length<30 || std(arr)<1e-9){ el.innerHTML=head+'<p class="sub">此標的報酬幾乎沒有波動（例如純現金）或樣本太少，無法做分布分析。</p>'; bind(); return; }
   const st=distStats(arr, cur.dates, td);
@@ -3299,8 +3303,8 @@ function renderReturnDistCard(ctx){
   const c=st.century; const yrs=Object.keys(c.byYear).sort();
   const worstRows=st.worst.map(w=>`<tr><td>${w.date}</td><td class="neg">${pc(w.r,2)}</td><td>${w.z.toFixed(1)}</td><td>${fmtYears(w.yrs)}</td></tr>`).join('');
   const body=`${kpis}${stab}
-    <div class="chart-box tall"><canvas id="distLinChart"></canvas></div>
-    <div class="chart-box tall" style="margin-top:14px"><canvas id="distLogChart"></canvas></div>
+    <div class="chart-box tall"><canvas id="${pfx}LinChart"></canvas></div>
+    <div class="chart-box tall" style="margin-top:14px"><canvas id="${pfx}LogChart"></canvas></div>
     <div class="field-hint" style="margin-top:6px">上圖：每日報酬直方圖（柱）疊上同平均、同標準差的常態曲線（虛線）。下圖：同一張圖的縱軸取對數，貼地的常態曲線尾端被放大，真實日子在遠處仍零星出現。</div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:18px;margin-top:16px">
       <div><h3 style="font-size:13px">落在 ±k 個標準差內的日子占比</h3>
@@ -3341,8 +3345,17 @@ function renderReturnDistCard(ctx){
                     : {beginAtZero:true, ticks:{display:false}, grid:{color:'#1D222B'}, title:{display:true,text:'機率密度',color:'#8B93A3'}}},
       plugins:{legend:{labels:{color:'#E7EAEE',boxWidth:12}}, tooltip:{enabled:false}, title:{display:true, text:log?'縱軸取對數（看尾部）':'線性縱軸', color:'#B4BBC8', font:{size:12}}}}
   });
-  charts.distLin=new Chart(document.getElementById('distLinChart'), mk(false));
-  charts.distLog=new Chart(document.getElementById('distLogChart'), mk(true));
+  charts[pfx+'Lin']=new Chart(document.getElementById(pfx+'LinChart'), mk(false));
+  charts[pfx+'Log']=new Chart(document.getElementById(pfx+'LogChart'), mk(true));
+}
+
+function renderReturnDistCard(ctx){
+  renderDistCard(ctx,{elId:'distCard', pfx:'dist', kind:'strat', title:'策略報酬分布分析',
+    sub:'看每日報酬到底像不像常態分布：中間是否太尖、尾巴是否太肥、極端日子比「常態」多出幾倍。下拉選單可切換個別策略、回測結果與 Benchmark。'});
+}
+function renderAllocDistCard(ctx){
+  renderDistCard(ctx,{elId:'allocDistCard', pfx:'adist', kind:'alloc', title:'動態資產配置報酬分布分析',
+    sub:'檢視回測評估期間內，動態配置每日報酬的分布形狀與尾部風險，可切換靜態配置、等權重與 Benchmark 對照：配置把多個策略混在一起，是否真的讓尾巴變薄、極端日子變少？'});
 }
 
 function renderStrategiesTab(ctx){
