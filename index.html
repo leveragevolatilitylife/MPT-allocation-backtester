@@ -653,6 +653,7 @@
               <li>比較時看 Sharpe、MDD、UPI，也看「再平衡歷史紀錄」裡的權重變化：權重跳動越大，實際交易成本越高（平台未計入）。</li>
               <li>用 <b>WFA</b> 看樣本外表現，用 <b>PBO</b> 看參數挑選是否過擬合；不同方法之間的 Sharpe 差距，常落在統計誤差範圍內。</li>
               <li>「效率前緣」分頁永遠是 MPT 的均值–變異數前緣，用來對照各方法實際結果的位置，與所選方法無關。</li>
+              <li>「定期定額」分頁用目前回測的日報酬模擬每年／半年／季／月固定投入（可加初始本金與成本），輸出期末資產、XIRR、市值最大回撤與 3／5 年滾動起點分布，並與同額單筆投入對照。</li>
             </ul>
             <p>以上為方法說明與歷史回測工具，不構成投資建議。</p>
           </div>
@@ -732,6 +733,7 @@
         <button class="tab-btn" data-tab="wfa">前向分析 WFA</button>
         <button class="tab-btn" data-tab="mc">蒙地卡羅壓力測試</button>
         <button class="tab-btn" data-tab="frontier">效率前緣</button>
+        <button class="tab-btn" data-tab="dca">定期定額</button>
         <button class="tab-btn" data-tab="gk">GK 動態提領分析</button>
       </div>
 
@@ -886,6 +888,10 @@
 
       <div class="tab-panel" id="tab-frontier">
         <div id="frontierContent"></div>
+      </div>
+
+      <div class="tab-panel" id="tab-dca">
+        <div id="dcaContent"></div>
       </div>
 
       <div class="tab-panel" id="tab-gk">
@@ -2627,6 +2633,7 @@ function renderResults(ctx){
   renderWfaTab(ctx);
   renderMcTab(ctx);
   renderFrontierTab(ctx);
+  renderDcaTab(ctx);
   renderGkTab(ctx);
 }
 
@@ -3785,6 +3792,136 @@ function renderFrontierTab(ctx){
       scales:{x:{ticks:{color:'#5B6472',maxTicksLimit:10}, grid:{color:'#1D222B'}, title:{display:true,text:'前緣上各點的年化波動（%）',color:'#8B93A3'}},
               y:{stacked:true, ticks:{color:'#5B6472'}, grid:{color:'#1D222B'}, title:{display:true,text:'權重（%）',color:'#8B93A3'}}},
       plugins:{legend:{labels:{color:'#8B93A3',boxWidth:12}}}}
+  });
+}
+
+/* =====================================================================
+   定期定額分析（DCA）
+   以回測評估期間的日報酬模擬「每期固定投入」：投入日＝每期第一個交易日收盤（評估第一天一律投入一筆），
+   可另設初始本金（評估第一天開盤前投入）。標的＝動態／靜態配置、等權重與已選 Benchmark。
+   ===================================================================== */
+let dcaState={freq:1, amt:10000, init:0, fee:0}, dcaScale='linear';
+function dcaXirr(flows){
+  const f=r=>flows.reduce((sum,x)=>sum+x.a/Math.pow(1+r,x.t),0);
+  let lo=-0.99, hi=10, flo=f(lo), fhi=f(hi);
+  if(!isFinite(flo)||!isFinite(fhi)||flo*fhi>0) return null;
+  for(let k=0;k<90;k++){ const mid=(lo+hi)/2, fm=f(mid); if(flo*fm<=0){hi=mid;fhi=fm;} else {lo=mid;flo=fm;} }
+  return (lo+hi)/2;
+}
+function dcaRun(rets, flag, dayT, a, b, p, keepSeries){
+  const net=1-p.fee;
+  let v=p.init*net, contrib=p.init, peak=v, mdd=0;
+  const flows=[]; if(p.init>0) flows.push({t:0, a:-p.init});
+  const val=keepSeries?[]:null, con=keepSeries?[]:null;
+  for(let i=a;i<=b;i++){
+    v*=1+rets[i];
+    if(i===a || flag[i]){ v+=p.amt*net; contrib+=p.amt; flows.push({t:(dayT[i]-dayT[a])/365, a:-p.amt}); }
+    if(v>peak) peak=v; else if(peak>0){ const d=(peak-v)/peak; if(d>mdd) mdd=d; }
+    if(keepSeries){ val.push(v); con.push(contrib); }
+  }
+  flows.push({t:(dayT[b]-dayT[a])/365, a:v});
+  return {end:v, contrib, mdd, xirr:dcaXirr(flows), val, con};
+}
+function renderDcaTab(ctx){
+  const target=document.getElementById('dcaContent'); if(!target) return;
+  const {bt, bmList, evalDates, P}=ctx;
+  if(charts.dca){ charts.dca.destroy(); delete charts.dca; }
+  const n=bt.numEval, offset=P.dates.length-n;
+  const dayT=evalDates.map(d=>d.getTime()/86400000);
+  const flag=getRebFlags(dcaState.freq).slice(offset);
+  const p={amt:Math.max(0,dcaState.amt), init:Math.max(0,dcaState.init), fee:Math.min(0.2,Math.max(0,dcaState.fee/100))};
+  const cols=['#45C4A0','#D9A54B','#5B9BD9','#E8685E','#B78AE0','#7AC74F','#E88EB0'];
+  const targets=[{name:DYN, rets:bt.dyn},{name:STA, rets:bt.sta},{name:'等權重配置', rets:bt.ew},
+    ...bmList.filter(b=>b.slice.length===n).map(b=>({name:b.name+'（Benchmark）', rets:b.slice}))].map((t,i)=>({...t, color:cols[i%cols.length]}));
+  const inp='style="width:110px;background:var(--panel-2);border:1px solid var(--border);border-radius:5px;color:var(--text);padding:5px 7px;font-family:var(--mono);font-size:12px"';
+  const head=`
+    <div class="panel-card">
+      <h3>定期定額分析</h3>
+      <p class="sub">用目前回測的評估期間（${fmtDate(evalDates[0])} 至 ${fmtDate(evalDates[n-1])}）日報酬，模擬「每期固定投入、買進該配置淨值」的結果。投入日為每期第一個交易日收盤，評估第一天一律投入一筆；若設有初始本金，於評估第一天開盤前投入。</p>
+      <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end;margin-bottom:6px;">
+        <div><label style="font-size:11px;color:var(--text-dim);display:block;margin-bottom:4px">投入頻率</label>
+          <select id="dcaFreq" ${inp}>${[1,3,6,12].map(m=>`<option value="${m}" ${dcaState.freq===m?'selected':''}>${REB_NAMES[m]}</option>`).join('')}</select></div>
+        <div><label style="font-size:11px;color:var(--text-dim);display:block;margin-bottom:4px">每期投入金額（元）</label><input type="number" id="dcaAmt" min="0" step="1000" value="${dcaState.amt}" ${inp}></div>
+        <div><label style="font-size:11px;color:var(--text-dim);display:block;margin-bottom:4px">初始本金（元，可為 0）</label><input type="number" id="dcaInit" min="0" step="10000" value="${dcaState.init}" ${inp}></div>
+        <div><label style="font-size:11px;color:var(--text-dim);display:block;margin-bottom:4px">每筆投入成本（%）</label><input type="number" id="dcaFee" min="0" max="20" step="0.05" value="${dcaState.fee}" ${inp}></div>
+      </div>
+    </div>`;
+  const bind=()=>{
+    const g=id=>document.getElementById(id);
+    const upd=()=>{ dcaState.freq=parseInt(g('dcaFreq').value,10)||1; dcaState.amt=parseFloat(g('dcaAmt').value)||0; dcaState.init=parseFloat(g('dcaInit').value)||0; dcaState.fee=parseFloat(g('dcaFee').value)||0; renderDcaTab(ctx); };
+    ['dcaFreq','dcaAmt','dcaInit','dcaFee'].forEach(id=>g(id).addEventListener('change',upd));
+  };
+  if(p.amt<=0 && p.init<=0){ target.innerHTML=head+'<div class="panel-card"><p class="sub">請輸入大於 0 的每期投入金額或初始本金。</p></div>'; bind(); return; }
+
+  const last=n-1;
+  const res=targets.map(t=>{
+    const r=dcaRun(t.rets, flag, dayT, 0, last, p, true);
+    let eq=1; for(let i=0;i<n;i++) eq*=1+t.rets[i];
+    const lump=r.contrib*eq*(1-p.fee), lumpCagr=Math.pow(eq, 365/Math.max(1,dayT[last]-dayT[0]))-1;
+    return {...t, ...r, lump, lumpCagr, mult:r.contrib>0? r.end/r.contrib : 0};
+  });
+  // 滾動起點：每個投入日當起點，持有 H 年
+  const starts=[]; for(let i=0;i<n;i++) if(i===0||flag[i]) starts.push(i);
+  const horizons=[3,5];
+  const roll=targets.map(t=>horizons.map(H=>{
+    const xs=[];
+    starts.forEach(s=>{
+      const tEnd=dayT[s]+H*365.25; let e=-1;
+      for(let k=s+1;k<n;k++){ if(dayT[k]>=tEnd){e=k;break;} }
+      if(e<0) return;
+      const x=dcaRun(t.rets, flag, dayT, s, e, p, false).xirr; if(x!=null&&isFinite(x)) xs.push(x);
+    });
+    xs.sort((a,b)=>a-b);
+    return {n:xs.length, med: xs.length? (xs.length%2? xs[(xs.length-1)/2] : (xs[xs.length/2-1]+xs[xs.length/2])/2) : null, worst: xs.length? xs[0]:null, loss: xs.length? xs.filter(x=>x<0).length/xs.length : null};
+  }));
+  const wan=x=>(x/10000).toLocaleString('en-US',{maximumFractionDigits:1})+' 萬';
+  const pc=(x,d=1)=> x==null? '—' : (x*100).toFixed(d)+'%';
+  const rowsMain=res.map(r=>`<tr><td>${r.name}</td><td>${wan(r.contrib)}</td><td>${wan(r.end)}</td><td>${r.mult.toFixed(2)}x</td><td>${pc(r.xirr)}</td><td>${pc(-r.mdd)}</td><td>${wan(r.lump)}（年化 ${pc(r.lumpCagr)}）</td></tr>`).join('');
+  const rowsRoll=res.map((r,i)=>`<tr><td>${r.name}</td>${horizons.map((H,k)=>{ const q=roll[i][k]; return `<td>${pc(q.med)}</td><td>${pc(q.worst)}</td><td>${pc(q.loss,0)}</td>`; }).join('')}</tr>`).join('');
+  const nums=horizons.map((H,k)=>`${H} 年 ${roll[0][k].n} 個起點`).join('、');
+  target.innerHTML='<style>#dcaContent table th:not(:first-child){text-align:right}</style>'+head+`
+    <div class="panel-card">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+        <div><h3>帳戶資產曲線</h3><p class="sub">實線為各標的帳戶市值（含歷次投入），灰色虛線為累計投入本金。</p></div>
+        <div class="axis-toggle" id="dcaScaleToggle">
+          <button class="axis-btn ${dcaScale==='linear'?'active':''}" data-s="linear">線性</button>
+          <button class="axis-btn ${dcaScale==='logarithmic'?'active':''}" data-s="logarithmic">對數</button>
+        </div>
+      </div>
+      <div class="chart-box tall"><canvas id="dcaChart"></canvas></div>
+    </div>
+    <div class="panel-card">
+      <h3>全期間結果（${REB_NAMES[dcaState.freq]}投入 ${wan(p.amt)}${p.init>0?'，初始本金 '+wan(p.init):''}）</h3>
+      <p class="sub">XIRR 為依實際投入日期計算的年化內部報酬率；市值最大回撤指帳戶市值（含投入）自高點的最大跌幅。「同額單筆投入」是把相同的累計本金在評估第一天一次投入的期末資產，用來對照分批投入的差異。</p>
+      <div style="overflow-x:auto"><table><thead><tr><th>標的</th><th>累計投入</th><th>期末資產</th><th>倍數</th><th>XIRR</th><th>市值最大回撤</th><th>同額單筆投入期末</th></tr></thead><tbody>${rowsMain}</tbody></table></div>
+    </div>
+    <div class="panel-card">
+      <h3>滾動起點：不同時間開始定期定額，結果差多少</h3>
+      <p class="sub">每個投入日各當一次起點，持有滿 3／5 年（${nums}），列出 XIRR 的中位數、最差值與虧損（XIRR&lt;0）比例。起點彼此高度重疊，獨立樣本遠少於起點數，請當成分布概況看。</p>
+      <div style="overflow-x:auto"><table><thead><tr><th rowspan="2">標的</th><th colspan="3" style="text-align:center">持有 3 年</th><th colspan="3" style="text-align:center">持有 5 年</th></tr><tr><th>中位</th><th>最差</th><th>虧損比例</th><th>中位</th><th>最差</th><th>虧損比例</th></tr></thead><tbody>${rowsRoll}</tbody></table></div>
+    </div>
+    <div class="panel-card"><div class="sub" style="margin:0;font-size:13px;line-height:1.75">
+      <b style="color:#E6E9EF">怎麼看這些結果</b>
+      <ul style="margin:6px 0 0 18px;padding:0">
+        <li><b>倍數與 XIRR</b>：倍數＝期末資產 ÷ 累計投入；XIRR 把「每筆錢待的時間不同」算進去，才是分批投入真正的年化報酬，不能和單筆的年化報酬（CAGR）直接劃等號，但可大致對照。</li>
+        <li><b>與同額單筆投入比</b>：資產長期上漲時，單筆（一開始就全投）通常期末較高，因為每筆錢待在市場的時間更長；定期定額的價值在於平均進場成本、降低選錯起點的風險，而不是期末更高。</li>
+        <li><b>市值最大回撤</b>：定期定額持續加碼，早期本金少時回撤的金額小、但比例仍可能很大；數字比單筆持有的 MDD 通常略淺。</li>
+        <li><b>滾動起點</b>：看「最差」與「虧損比例」比看中位數更有用，它們告訴你在歷史上運氣最差的起點會是什麼結果。</li>
+        <li>標的是回測淨值（配置與再平衡已含在報酬內），未計稅負與實際成交價差，只有「每筆投入成本」會扣除；Benchmark 使用其還原報酬。以上為歷史回測的數學計算，不代表未來，不構成投資建議。</li>
+      </ul></div></div>`;
+  bind();
+  document.querySelectorAll('#dcaScaleToggle .axis-btn').forEach(b=>b.addEventListener('click',()=>{ dcaScale=b.dataset.s; renderDcaTab(ctx); }));
+  const labels=evalDates.map(d=>fmtDate(d));
+  charts.dca=new Chart(document.getElementById('dcaChart'),{
+    type:'line',
+    data:{labels, datasets:[
+      ...res.map((r,i)=>({label:r.name, data:r.val.map(v=>v/10000), borderColor:r.color, borderWidth:i===0?2:1.2, pointRadius:0})),
+      {label:'累計投入本金', data:res[0].con.map(v=>v/10000), borderColor:'#8B93A3', borderDash:[5,4], borderWidth:1.2, pointRadius:0}
+    ]},
+    options:{responsive:true, maintainAspectRatio:false, interaction:{mode:'index',intersect:false},
+      scales:{x:{ticks:{maxTicksLimit:10,color:'#8B93A3',font:{size:12}}, grid:{color:'#1D222B'}},
+              y:{type:dcaScale, ticks:{color:'#8B93A3',font:{size:12}}, grid:{color:'#1D222B'}, title:{display:true,text:'帳戶資產（萬元）',color:'#8B93A3',font:{size:13}}}},
+      plugins:{legend:{labels:{color:'#B4BBC8',boxWidth:12,font:{size:12}}}, tooltip:{callbacks:{label:c=>`${c.dataset.label}：${c.parsed.y.toLocaleString('en-US',{maximumFractionDigits:1})} 萬`}}}}
   });
 }
 
