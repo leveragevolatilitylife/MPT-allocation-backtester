@@ -3282,7 +3282,8 @@ function renderDistCard(ctx, cfg){
     {key:'ew', label:'等權重配置', group:'回測結果（評估期間）', arr:bt.ew, dates:evalDates},
     ...bmList.filter(b=>b.slice.length===evalN).map((b,j)=>({key:'b'+j, label:b.name+'（Benchmark）', group:'回測結果（評估期間）', arr:b.slice, dates:evalDates}))
   ];
-  const opts= cfg.kind==='alloc'? optsAll.filter(o=>o.group.indexOf('回測結果')===0) : optsAll;
+  // 個別策略分頁只列個別策略；回測結果（動態／靜態／等權重／Benchmark）放在總覽分頁的區塊
+  const opts= cfg.kind==='alloc'? optsAll.filter(o=>o.group.indexOf('回測結果')===0) : optsAll.filter(o=>o.group.indexOf('個別策略')===0);
   let cur=opts.find(o=>o.key===distSelMap[cfg.kind]); if(!cur){ cur=opts[0]; distSelMap[cfg.kind]=cur.key; }
   if(charts[pfx+'Lin']){ charts[pfx+'Lin'].destroy(); delete charts[pfx+'Lin']; }
   if(charts[pfx+'Log']){ charts[pfx+'Log'].destroy(); delete charts[pfx+'Log']; }
@@ -3360,7 +3361,7 @@ function renderDistCard(ctx, cfg){
 
 function renderReturnDistCard(ctx){
   renderDistCard(ctx,{elId:'distCard', pfx:'dist', kind:'strat', title:'策略報酬分布分析',
-    sub:'看每日報酬到底像不像常態分布：中間是否太尖、尾巴是否太肥、極端日子比「常態」多出幾倍。下拉選單可切換個別策略、回測結果與 Benchmark。'});
+    sub:'看每日報酬到底像不像常態分布：中間是否太尖、尾巴是否太肥、極端日子比「常態」多出幾倍。下拉選單可切換各個別策略（回測結果的分布見「配置績效總覽」分頁）。'});
 }
 function renderAllocDistCard(ctx){
   renderDistCard(ctx,{elId:'allocDistCard', pfx:'adist', kind:'alloc', title:'動態資產配置報酬分布分析',
