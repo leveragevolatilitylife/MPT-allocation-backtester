@@ -6,18 +6,18 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Yung's Journey to FIRE">
 <meta property="og:locale" content="zh_TW">
-<meta property="og:title" content="動態 MPT 資產配置回測平台">
+<meta property="og:title" content="量化資產配置回測平台">
 <meta property="og:description" content="上傳策略日報酬，執行滾動優化、過擬合檢驗與蒙地卡羅壓力測試的資產配置回測平台。歷史回測僅供研究，不構成投資建議。">
 <meta property="og:url" content="https://leveragevolatilitylife.github.io/MPT-allocation-backtester/">
 <meta property="og:image" content="https://leveragevolatilitylife.github.io/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="動態 MPT 資產配置回測平台">
+<meta name="twitter:title" content="量化資產配置回測平台">
 <meta name="twitter:description" content="上傳策略日報酬，執行滾動優化、過擬合檢驗與蒙地卡羅壓力測試的資產配置回測平台。歷史回測僅供研究，不構成投資建議。">
 <meta name="twitter:image" content="https://leveragevolatilitylife.github.io/og-image.png">
 <link rel="canonical" href="https://leveragevolatilitylife.github.io/MPT-allocation-backtester/">
-<title>動態 MPT 資產配置回測平台</title>
+<title>量化資產配置回測平台</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>window.XLSX || document.write('<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"><\/script>');</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
@@ -287,7 +287,7 @@
   <aside id="sidebar">
     <div class="brand">
       <div class="mark">MULTI-STRATEGY ALLOCATION LAB</div>
-      <h1>動態 MPT 資產配置<br>回測平台</h1>
+      <h1>量化資產配置<br>回測平台</h1>
       <p>上傳策略日報酬 Excel，設定滾動優化參數，執行含過擬合檢驗與蒙地卡羅壓力測試的完整回測。</p>
       <div class="notice"><b>僅供研究與教育用途，不構成投資建議。</b>所有結果皆為歷史回測，不代表未來績效，且未計入交易成本、滑價與稅負；投資決策與風險請自行負責。</div>
     </div>
@@ -348,7 +348,45 @@
     </div>
 
     <div class="side-section" id="paramSection" style="display:none;">
-      <h2><span class="num">03</span> 回測核心參數</h2>
+      <h2><span class="num">03</span> 配置方法與回測核心參數</h2>
+      <label style="margin-top:0;">配置方法（每次再平衡時，用回顧視窗內的資料重新計算目標權重）</label>
+      <select id="p_method">
+        <option value="mpt" selected>MPT（均值–變異數最佳化）</option>
+        <option value="fixed">固定比例（自訂權重）</option>
+        <option value="equal">等權重（1/N）</option>
+        <option value="kelly">凱利（分數凱利）</option>
+        <option value="hrp">HRP（層級風險平價）</option>
+        <option value="cvar">CVaR（最小條件風險值）</option>
+      </select>
+      <div class="field-hint" id="methodHint"></div>
+      <div id="methodParams_kelly" class="method-params" style="display:none;">
+        <label>凱利比例 c（1 = 全凱利，0.5 = 半凱利）</label>
+        <input type="number" id="p_kelly" value="0.5" step="0.1" min="0.05">
+      </div>
+      <div id="methodParams_hrp" class="method-params" style="display:none;">
+        <label>階層分群連結方式</label>
+        <select id="p_hrp_link">
+          <option value="single" selected>single（原論文）</option>
+          <option value="complete">complete</option>
+          <option value="average">average</option>
+        </select>
+      </div>
+      <div id="methodParams_cvar" class="method-params" style="display:none;">
+        <div class="row2">
+          <div>
+            <label>信賴水準 α (%)</label>
+            <input type="number" id="p_cvar_alpha" value="95" step="1" min="80" max="99">
+          </div>
+          <div>
+            <label>報酬權衡 κ</label>
+            <input type="number" id="p_cvar_kappa" value="0" step="0.5" min="0">
+          </div>
+        </div>
+      </div>
+      <div class="toggle-row" id="useBoundsRow" style="margin-top:10px;">
+        <span>套用個別策略上下限</span>
+        <div class="switch on" id="togBounds"></div>
+      </div>
       <div class="row2">
         <div>
           <label>年化交易日數</label>
@@ -386,6 +424,10 @@
       <h2><span class="num">04</span> 個別策略槓桿上下限</h2>
       <div class="strat-head"><span>策略</span><span>下限</span><span>上限</span></div>
       <div id="boundsRows"></div>
+      <div id="fixedBlock" style="display:none;">
+        <div class="strat-head" style="margin-top:12px;"><span>固定比例權重（%，自動正規化至總槓桿）</span><span></span><span></span></div>
+        <div id="fixedRows"></div>
+      </div>
       <div class="warn" id="boundsWarn" style="display:none;"></div>
     </div>
 
@@ -987,6 +1029,181 @@ function solveQP(mu, sigma, lb, ub, S, lambda){
 }
 
 /* =====================================================================
+   ALLOCATION METHODS（可切換配置方法：固定比例／等權重／凱利／MPT／HRP／CVaR）
+   所有方法共用同一個回測引擎；引擎在每次再平衡時呼叫 allocate()。
+   ===================================================================== */
+const ALLOC={method:'mpt', kellyFrac:0.5, cvarAlpha:0.95, cvarKappa:0, hrpLinkage:'single', fixedW:null, useBounds:true};
+const METHOD_NAMES={fixed:'固定比例', equal:'等權重', kelly:'凱利', mpt:'MPT', hrp:'HRP', cvar:'CVaR'};
+let DYN='動態 MPT', STA='靜態 MPT';
+function refreshMethodLabels(){
+  const n=METHOD_NAMES[ALLOC.method]||'MPT';
+  if(ALLOC.method==='fixed'||ALLOC.method==='equal'){ DYN=n+'（定期再平衡）'; STA=n+'（全期）'; }
+  else { DYN='動態 '+n; STA='靜態 '+n; }
+}
+
+function projectLE(v, lb, ub, S){
+  const c=v.map((x,i)=>Math.min(Math.max(x,lb[i]),ub[i]));
+  let s=0; for(let i=0;i<c.length;i++) s+=c[i];
+  return s<=S+1e-12 ? c : projectSumBox(v, lb, ub, S);
+}
+/* 與 solveQP 相同的 FISTA，但總曝險只需 ≤ S（凱利：不強迫滿倉，剩餘部位視為現金、報酬 0） */
+function solveQPle(mu, sigma, lb, ub, S, lambda){
+  const N=mu.length;
+  const sumLb=lb.reduce((a,b)=>a+b,0);
+  if(sumLb > S+1e-6) return null;
+  let L=powerIterMaxEig(sigma); if(!(L>1e-8)) L=1e-8;
+  let w=projectLE(new Array(N).fill(S/N), lb, ub, S);
+  let y=w.slice(), t=1;
+  for(let k=0;k<400;k++){
+    const Sy=matVec(sigma,y);
+    const grad=Sy.map((x,i)=>x-mu[i]/lambda);
+    let wNew=projectLE(y.map((x,i)=>x-grad[i]/L), lb, ub, S);
+    const tNew=(1+Math.sqrt(1+4*t*t))/2;
+    y=wNew.map((x,i)=>x+((t-1)/tNew)*(x-w[i]));
+    w=wNew; t=tNew;
+  }
+  return w;
+}
+
+/* ---------- HRP（López de Prado 2016）---------- */
+function hrpLeafOrder(D, linkage){
+  const n=D.length;
+  let clusters=[]; for(let i=0;i<n;i++) clusters.push({id:i, order:[i], size:1});
+  const dist=new Map(); const key=(a,b)=>a<b? a+'_'+b : b+'_'+a;
+  for(let i=0;i<n;i++) for(let j=i+1;j<n;j++) dist.set(key(i,j), D[i][j]);
+  let nextId=n;
+  while(clusters.length>1){
+    let best=Infinity, bi=0, bj=1;
+    for(let i=0;i<clusters.length;i++) for(let j=i+1;j<clusters.length;j++){
+      const d=dist.get(key(clusters[i].id, clusters[j].id));
+      if(d<best-1e-15){ best=d; bi=i; bj=j; }
+    }
+    const A=clusters[bi], B=clusters[bj];
+    const [first,second]= A.id<B.id? [A,B] : [B,A];
+    const C={id:nextId++, order:first.order.concat(second.order), size:A.size+B.size};
+    clusters=clusters.filter((_,k)=>k!==bi && k!==bj);
+    clusters.forEach(X=>{
+      const da=dist.get(key(A.id,X.id)), db=dist.get(key(B.id,X.id));
+      let d;
+      if(linkage==='complete') d=Math.max(da,db);
+      else if(linkage==='average') d=(A.size*da+B.size*db)/(A.size+B.size);
+      else d=Math.min(da,db);
+      dist.set(key(C.id,X.id), d);
+    });
+    clusters.push(C);
+  }
+  return clusters[0].order;
+}
+function hrpWeights(win, linkage){
+  const N0=win[0].length, S0=covMatrix(win);
+  /* 波動幾乎為 0 的資產（如 Cash）不參與分群：反變異數會把它們幾乎全壓。
+     這類資產先給 0，開啟上下限時再由投影補到下限。 */
+  const live=[]; for(let i=0;i<N0;i++) if(Math.sqrt(Math.max(S0[i][i],0))>1e-6) live.push(i);
+  if(live.length===0) return new Array(N0).fill(1/N0);
+  if(live.length<N0){
+    const sub=hrpWeights(win.map(r=>live.map(i=>r[i])), linkage);
+    const out=new Array(N0).fill(0); live.forEach((i,k)=>out[i]=sub[k]); return out;
+  }
+  const N=N0, S=S0;
+  const VAR_FLOOR=1e-10;
+  const sd=S.map((r,i)=>Math.sqrt(Math.max(r[i],0)));
+  const C=S.map((r,i)=>r.map((v,j)=> i===j? 1 : (sd[i]>1e-9&&sd[j]>1e-9? Math.max(-1,Math.min(1,v/(sd[i]*sd[j]))) : 0)));
+  const Dm=C.map(r=>r.map(c=>Math.sqrt(Math.max(0,(1-c)/2))));
+  const D2=Dm.map((ri,i)=>Dm.map((rj,j)=>{ let s=0; for(let k=0;k<N;k++){ const d=ri[k]-rj[k]; s+=d*d; } return Math.sqrt(s); }));
+  const order=N>1? hrpLeafOrder(D2, linkage) : [0];
+  const w=new Array(N).fill(1);
+  const clusterVar=items=>{
+    const iv=items.map(i=>1/Math.max(S[i][i],VAR_FLOOR));
+    const tot=iv.reduce((a,b)=>a+b,0);
+    const ww=iv.map(x=>x/tot);
+    let v=0; for(let a=0;a<items.length;a++) for(let b=0;b<items.length;b++) v+=ww[a]*ww[b]*S[items[a]][items[b]];
+    return v;
+  };
+  const stack=[order];
+  while(stack.length){
+    const c=stack.pop(); if(c.length<2) continue;
+    const mid=Math.floor(c.length/2), Lc=c.slice(0,mid), Rc=c.slice(mid);
+    const vL=clusterVar(Lc), vR=clusterVar(Rc);
+    const a= (vL+vR)>0 ? 1-vL/(vL+vR) : 0.5;
+    Lc.forEach(i=>w[i]*=a); Rc.forEach(i=>w[i]*=(1-a));
+    stack.push(Lc, Rc);
+  }
+  const tot=w.reduce((a,b)=>a+b,0);
+  return w.map(x=>x/tot);
+}
+
+/* ---------- 最小 CVaR（Rockafellar–Uryasev；平滑化 + FISTA）---------- */
+function solveCVaR(win, lb, ub, S, alpha, kappa){
+  const T=win.length, N=lb.length;
+  const sumLb=lb.reduce((a,b)=>a+b,0), sumUb=ub.reduce((a,b)=>a+b,0);
+  if(sumLb > S+1e-6 || sumUb < S-1e-6) return null;
+  const mu=meanVec(win);
+  const k=1/((1-alpha)*T);
+  let F2=0; for(let t=0;t<T;t++) for(let j=0;j<N;j++) F2+=win[t][j]*win[t][j];
+  const eq=new Array(N).fill(1/N);
+  const pr=win.map(r=>r.reduce((s,x,j)=>s+x*eq[j],0));
+  const sc=Math.max(std(pr), 1e-6);
+  let w=projectSumBox(new Array(N).fill(S/N), lb, ub, S);
+  const losses=w=>win.map(r=>-r.reduce((s,x,j)=>s+x*w[j],0));
+  const sorted=losses(w).sort((a,b)=>a-b);
+  let z=sorted[Math.min(T-1, Math.floor(alpha*T))];
+  for(const stage of [0.3,0.1,0.03,0.01]){
+    const s=stage*sc;
+    const L=(k/(4*s))*(F2+T) + 1e-12;
+    let yw=w.slice(), yz=z, t=1;
+    for(let it=0; it<600; it++){
+      const gw=new Array(N).fill(0); let gz=1;
+      for(let r=0;r<T;r++){
+        let pw=0; const row=win[r]; for(let j=0;j<N;j++) pw+=row[j]*yw[j];
+        const x=(-pw-yz)/s;
+        const sg=x>35? 1 : x<-35? 0 : 1/(1+Math.exp(-x));
+        gz-=k*sg;
+        const f=-k*sg; for(let j=0;j<N;j++) gw[j]+=f*row[j];
+      }
+      for(let j=0;j<N;j++) gw[j]-=kappa*mu[j];
+      const wNew=projectSumBox(yw.map((x,j)=>x-gw[j]/L), lb, ub, S);
+      const zNew=yz-gz/L;
+      const tNew=(1+Math.sqrt(1+4*t*t))/2, m=(t-1)/tNew;
+      yw=wNew.map((x,j)=>x+m*(x-w[j])); yz=zNew+m*(zNew-z);
+      w=wNew; z=zNew; t=tNew;
+    }
+  }
+  return w;
+}
+
+/* ---------- 統一入口：回傳目標權重（總和 = S，凱利為 ≤ S）；無解回傳 null ---------- */
+function allocate(win, lb, ub, S, lambda){
+  const N=lb.length, m=ALLOC.method;
+  const sumLb=lb.reduce((a,b)=>a+b,0), sumUb=ub.reduce((a,b)=>a+b,0);
+  const useB=ALLOC.useBounds;
+  const lo=useB? lb : new Array(N).fill(0), hi=useB? ub : new Array(N).fill(S);
+  const feasibleEq=!useB || (sumLb<=S+1e-6 && sumUb>=S-1e-6);
+  if(m==='mpt') return solveQP(meanVec(win), covMatrix(win), lb, ub, S, lambda);
+  if(m==='fixed'){
+    const fw=ALLOC.fixedW;
+    if(!fw || fw.length!==N || !(fw.reduce((a,b)=>a+b,0)>0)) return new Array(N).fill(S/N);
+    const tot=fw.reduce((a,b)=>a+b,0);
+    return fw.map(x=>x/tot*S);
+  }
+  if(m==='equal'){
+    const w=new Array(N).fill(S/N);
+    return useB? (feasibleEq? projectSumBox(w, lb, ub, S) : null) : w;
+  }
+  if(m==='kelly'){
+    const c=Math.max(ALLOC.kellyFrac, 1e-3);
+    return solveQPle(meanVec(win), covMatrix(win), lo, hi, S, 1/c);
+  }
+  if(m==='hrp'){
+    const w=hrpWeights(win, ALLOC.hrpLinkage).map(x=>x*S);
+    return useB? (feasibleEq? projectSumBox(w, lb, ub, S) : null) : w;
+  }
+  if(m==='cvar'){
+    return solveCVaR(win, lo, hi, S, ALLOC.cvarAlpha, ALLOC.cvarKappa);
+  }
+  return null;
+}
+
+/* =====================================================================
    EXCEL PARSING
    ===================================================================== */
 function excelSerialToDate(serial){
@@ -1049,8 +1266,7 @@ function runBacktest(returns, lookback, rebalPeriod, lambda, lb, ub, maxLev){
   const wHistDyn=Array.from({length:numEval},()=>new Array(N).fill(0));
   const rebalanceLog=[];
 
-  const muFull=meanVec(returns), sigmaFull=covMatrix(returns);
-  let wStatic=solveQP(muFull, sigmaFull, lb, ub, maxLev, lambda);
+  let wStatic=allocate(returns, lb, ub, maxLev, lambda);
   if(!wStatic) wStatic=new Array(N).fill(maxLev/N);
 
   let curDyn=new Array(N).fill(maxLev/N);
@@ -1061,8 +1277,7 @@ function runBacktest(returns, lookback, rebalPeriod, lambda, lb, ub, maxLev){
     const idx=i-lookback;
     if(idx % rebalPeriod===0){
       const win=returns.slice(i-lookback,i);
-      const mu=meanVec(win), sigma=covMatrix(win);
-      const wOpt=solveQP(mu, sigma, lb, ub, maxLev, lambda);
+      const wOpt=allocate(win, lb, ub, maxLev, lambda);
       if(wOpt) curDyn=wOpt;
       curSta=wStatic.slice();
       curEw=new Array(N).fill(1/N);
@@ -1090,8 +1305,7 @@ function runFastBacktest(returns, winLen, lambda, rebalPeriod, maxLev, lb, ub, m
     if(idx % rebalPeriod===0){
       const start=i-winLen;
       const win=returns.slice(start,i);
-      const mu=meanVec(win), sigma=covMatrix(win);
-      const wOpt=solveQP(mu, sigma, lb, ub, maxLev, lambda);
+      const wOpt=allocate(win, lb, ub, maxLev, lambda);
       if(stats){ stats.total=(stats.total||0)+1; if(!wOpt) stats.fail=(stats.fail||0)+1; }
       if(wOpt) curW=wOpt;
     }
@@ -1122,7 +1336,7 @@ function computeMetrics(returnsArr, tradingDays, riskFree){
   const {mdd, dd}=mddCurve(equity);
   const ui=Math.sqrt(dd.reduce((s,x)=>s+x*x,0)/dd.length);
   const upi= ui>0 ? (cagr-riskFree)/ui : 0;
-  const sharpe= vol>0 ? (cagr-riskFree)/vol : 0;
+  const sharpe= vol>1e-9 ? (cagr-riskFree)/vol : 0;
   const downside=returnsArr.filter(r=>r<0);
   const downsideStd= downside.length>1 ? std(downside)*Math.sqrt(tradingDays) : 1e-6;
   const sortino=(cagr-riskFree)/downsideStd;
@@ -1277,7 +1491,7 @@ function runWalkForward(returns, isLen, oosLen, baseParams, paramCombos, defs, s
     const Nn=oosRows[0].length;
     const ewOos=fixedWeightBacktest(oosRows, new Array(Nn).fill(1/Nn), rebal);
     const isRows=returns.slice(seg.isStart, seg.isEnd);
-    let wIs=solveQP(meanVec(isRows), covMatrix(isRows), lb, ub, maxLev, lambda);
+    let wIs=allocate(isRows, lb, ub, maxLev, lambda);
     if(!wIs) wIs=new Array(Nn).fill(maxLev/Nn);
     const isStaticOos=fixedWeightBacktest(oosRows, wIs, rebal);
     allEwOos.push(...ewOos); allIsStaticOos.push(...isStaticOos);
@@ -1302,7 +1516,7 @@ function runWalkForward(returns, isLen, oosLen, baseParams, paramCombos, defs, s
 
   const baselines=[
     {key:'ew', name:'等權重 (1/N)', stitched: allEwOos.length>1? computeMetrics(allEwOos, tradingDays, riskFree):null},
-    {key:'isStatic', name:'IS 靜態 MPT（每段只用樣本內求一次後持有）', stitched: allIsStaticOos.length>1? computeMetrics(allIsStaticOos, tradingDays, riskFree):null}
+    {key:'isStatic', name:'IS 靜態 '+(METHOD_NAMES[ALLOC.method]||'MPT')+'（每段只用樣本內求一次後持有）', stitched: allIsStaticOos.length>1? computeMetrics(allIsStaticOos, tradingDays, riskFree):null}
   ].map(b=>{
     const mk= b.key==='ew' ? 'ewMetrics' : 'isStaticMetrics';
     const comparable=validSegs.filter(sg=>sg[mk]);
@@ -1341,7 +1555,7 @@ function runMonteCarlo(dynReturns, sims, horizon, tradingDays, riskFree, seed){
     const vol=std(rets.map(r=>Math.log(1+r)))*Math.sqrt(tradingDays);
     const {mdd, dd}=mddCurve(eqPath);
     const ui=Math.sqrt(dd.reduce((a,x)=>a+x*x,0)/dd.length);
-    const sharpe= vol>0 ? (cagr-riskFree)/vol : 0;
+    const sharpe= vol>1e-9 ? (cagr-riskFree)/vol : 0;
     const downside=rets.filter(r=>r<0);
     const downsideStd= downside.length>1 ? std(downside)*Math.sqrt(tradingDays) : 1e-6;
     const sortino=(cagr-riskFree)/downsideStd;
@@ -1781,6 +1995,14 @@ function buildBoundsUI(names){
       <input type="number" step="0.05" value="${defaultUb.toFixed(2)}" id="ub_${i}">`;
     wrap.appendChild(row);
   });
+  const fw=document.getElementById('fixedRows'); fw.innerHTML='';
+  names.forEach((name,i)=>{
+    const row=document.createElement('div');
+    row.className='strat-row';
+    row.innerHTML=`<span class="sname" title="${name}">${name}</span>
+      <input type="number" step="1" value="${(100/names.length).toFixed(1)}" id="fw_${i}"><span></span>`;
+    fw.appendChild(row);
+  });
 }
 
 /* ---- 共用參數網格設定（PBO/DSR + WFA）---- */
@@ -1888,12 +2110,55 @@ function wireToggle(id){
 }
 wireToggle('togPbo'); wireToggle('togWfa'); wireToggle('togMc'); wireToggle('togGk');
 
+/* ---------- 配置方法 UI ---------- */
+const METHOD_HINTS={
+  mpt:'最大化 μ′w − (λ/2)·w′Σw（λ 在下方「風險厭惡係數」）；對報酬估計誤差敏感。',
+  fixed:'每次再平衡都回到你設定的固定比例（於「個別策略槓桿上下限」下方輸入，自動正規化）；不使用上下限。',
+  equal:'每次再平衡回到 1/N；開啟上下限時，會把 1/N 投影到可行區間。',
+  kelly:'多資產分數凱利：最大化 μ′w − w′Σw／(2c)，總曝險 ≤ 最大總槓桿，未用完的部位視為現金（報酬 0）。最佳槓桿常大於 1，總槓桿上限 1 時多半被上限卡住、結果接近 MPT；要看凱利效果請提高上限。λ 欄位對此方法無作用。',
+  hrp:'層級風險平價（López de Prado 2016）：用相關性分群後逐層按群組變異數分配，不估報酬、不反轉共變異數矩陣。波動為 0 的資產（如 Cash）不參與分群，只拿到下限。',
+  cvar:'最小化歷史模擬 CVaR（Rockafellar–Uryasev，平滑化 FISTA 求解）；κ>0 時加入報酬權衡項 −κ·μ′w。計算較慢，PBO/WFA 網格請縮小。'
+};
+function updateMethodUI(){
+  const m=document.getElementById('p_method').value;
+  ['kelly','hrp','cvar'].forEach(k=>{ const el=document.getElementById('methodParams_'+k); if(el) el.style.display=(m===k)?'block':'none'; });
+  document.getElementById('methodHint').textContent=METHOD_HINTS[m]||'';
+  document.getElementById('fixedBlock').style.display=(m==='fixed')?'block':'none';
+  document.getElementById('useBoundsRow').style.display=(m==='fixed'||m==='mpt')?'none':'flex';
+}
+function readAllocUI(N){
+  const g=id=>document.getElementById(id);
+  ALLOC.method=g('p_method').value;
+  ALLOC.kellyFrac=parseFloat(g('p_kelly').value)||0.5;
+  ALLOC.cvarAlpha=Math.min(0.995, Math.max(0.5, (parseFloat(g('p_cvar_alpha').value)||95)/100));
+  ALLOC.cvarKappa=Math.max(0, parseFloat(g('p_cvar_kappa').value)||0);
+  ALLOC.hrpLinkage=g('p_hrp_link').value;
+  ALLOC.useBounds=(ALLOC.method==='mpt'||ALLOC.method==='fixed')? true : g('togBounds').classList.contains('on');
+  const fw=[]; for(let i=0;i<N;i++){ const el=g('fw_'+i); fw.push(el? Math.max(0, parseFloat(el.value)||0) : 0); }
+  ALLOC.fixedW=fw;
+  refreshMethodLabels();
+}
+function relabelStatic(){
+  const root=document.getElementById('results');
+  const wk=document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let n; while((n=wk.nextNode())){
+    if(n.__orig===undefined) n.__orig=n.nodeValue;
+    if(n.__orig.indexOf('MPT')>=0 && (n.__orig.indexOf('動態 MPT')>=0 || n.__orig.indexOf('靜態 MPT')>=0)){
+      n.nodeValue=n.__orig.split('動態 MPT').join(DYN).split('靜態 MPT').join(STA);
+    }
+  }
+}
+document.getElementById('p_method').addEventListener('change', updateMethodUI);
+wireToggle('togBounds');
+updateMethodUI();
+
+
 /* ---------- 參數設定存檔（localStorage，數量不設上限）---------- */
 const PRESET_KEY='mpt_param_presets_v1';
-const PRESET_INPUT_IDS=['p_tradingDays','p_rf','p_lookback','p_rebal','p_maxlev','p_lambda',
+const PRESET_INPUT_IDS=['p_tradingDays','p_rf','p_lookback','p_rebal','p_maxlev','p_lambda','p_method','p_kelly','p_cvar_alpha','p_cvar_kappa','p_hrp_link',
   'p_wfa_is','p_wfa_oos','p_wfa_metric','p_mcsims','p_mchorizon',
   'p_gk_portfolio','p_gk_wr','p_gk_inflation','p_gk_years','p_gk_freq','p_gk_sims'];
-const PRESET_TOGGLE_IDS=['togPbo','togWfa','togMc','togGk'];
+const PRESET_TOGGLE_IDS=['togPbo','togWfa','togMc','togGk','togBounds'];
 let presetMemoryFallback=null, presetActive=null, presetDelArm=null;
 
 function presetRead(){
@@ -1975,6 +2240,7 @@ function presetApply(d){
     renderParamGridRowsUI();
   }
   PRESET_TOGGLE_IDS.forEach(id=>{ if(d.tog&&id in d.tog) g(id).classList.toggle('on', !!d.tog[id]); });
+  updateMethodUI();
   return notes;
 }
 
@@ -2132,6 +2398,7 @@ function runPipeline(){
     const returns=P.returns;
 
     setLoading(true, '執行動態 / 靜態 / 等權重滾動回測...');
+    readAllocUI(N);
     const bt=runBacktest(returns, lookback, rebal, lambda, lb, ub, maxLev);
 
     const dynMetrics=computeMetrics(bt.dyn, tradingDays, riskFree);
@@ -2200,6 +2467,7 @@ function runPipeline(){
       tradingDays, riskFree, lookback, rebal, maxLev, lambda, lb, ub
     });
 
+    relabelStatic();
     setLoading(false);
     document.getElementById('emptyState').style.display='none';
     document.getElementById('results').style.display='block';
@@ -2226,10 +2494,10 @@ function renderResults(ctx){
     `評估期間 ${fmtDate(evalDates[0])} 至 ${fmtDate(evalDates[evalDates.length-1])} ・ 回顧視窗 ${lookback} 天 ・ 再平衡週期 ${rebal} 天 ・ λ=${lambda} ・ 總槓桿上限 ${maxLev}`;
 
   const kpis=[
-    kpiCard('動態 MPT CAGR', fmtPct(dynMetrics.cagr), dynMetrics.cagr>=0?'pos':'neg'),
-    kpiCard('動態 MPT Sharpe', fmtNum(dynMetrics.sharpe), 'neu'),
-    kpiCard('動態 MPT MDD', fmtPct(dynMetrics.mdd), 'neg'),
-    kpiCard('動態 MPT UPI', fmtNum(dynMetrics.upi), 'neu'),
+    kpiCard(DYN+' CAGR', fmtPct(dynMetrics.cagr), dynMetrics.cagr>=0?'pos':'neg'),
+    kpiCard(DYN+' Sharpe', fmtNum(dynMetrics.sharpe), 'neu'),
+    kpiCard(DYN+' MDD', fmtPct(dynMetrics.mdd), 'neg'),
+    kpiCard(DYN+' UPI', fmtNum(dynMetrics.upi), 'neu'),
   ];
   bmList.forEach(b=> kpis.push(kpiCard(b.name+' CAGR', fmtPct(b.metrics.cagr), b.metrics.cagr>=0?'pos':'neg')));
   if(pboResult) kpis.push(kpiCard('PBO 過擬合機率', fmtPct(pboResult.pboVal,1), pboResult.pboVal<0.3?'pos':'neg'));
@@ -2399,7 +2667,7 @@ function zUI(){
 /* ---- 初始化（每次執行回測後呼叫） ---- */
 function zoomInit(labels, ctx, eqSeries){
   Z.dates=labels; Z.n=labels.length; Z.lo=0; Z.hi=Z.n-1; Z.td=ctx.tradingDays||250;
-  const names=['動態 MPT','靜態 MPT','等權重配置', ...ctx.bmList.map(b=>b.name+'（Benchmark）')];
+  const names=[DYN,STA,'等權重配置', ...ctx.bmList.map(b=>b.name+'（Benchmark）')];
   Z.series=eqSeries.map((eq,i)=>({name:names[i], eq, bm:i>=3}));
   Z.eqOrig=charts.eq? charts.eq.data.datasets.map(ds=>ds.data) : null;
   zq('zoomFrom').min=zq('zoomTo').min=labels[0];
@@ -2536,8 +2804,8 @@ function summaryRow(label, m, highlight){
 function renderSummaryTable(ctx){
   const {dynMetrics,staMetrics,ewMetrics,bmList}=ctx;
   let rows='';
-  rows+=summaryRow('動態 MPT', dynMetrics);
-  rows+=summaryRow('靜態 MPT', staMetrics);
+  rows+=summaryRow(DYN, dynMetrics);
+  rows+=summaryRow(STA, staMetrics);
   rows+=summaryRow('等權重配置', ewMetrics);
   bmList.forEach(b=> rows+=summaryRow(b.name+'（Benchmark）', b.metrics, true));
   document.querySelector('#summaryTable tbody').innerHTML=rows;
@@ -2552,8 +2820,8 @@ function renderOverviewTab(ctx){
   charts.eq=new Chart(document.getElementById('eqChart'), {
     type:'line',
     data:{ labels, datasets:[
-      {label:'動態 MPT', data:dynMetrics.equity, borderColor:'#45C4A0', borderWidth:2, pointRadius:0},
-      {label:'靜態 MPT', data:staMetrics.equity, borderColor:'#D9A54B', borderWidth:1.3, pointRadius:0},
+      {label:DYN, data:dynMetrics.equity, borderColor:'#45C4A0', borderWidth:2, pointRadius:0},
+      {label:STA, data:staMetrics.equity, borderColor:'#D9A54B', borderWidth:1.3, pointRadius:0},
       {label:'等權重配置', data:ewMetrics.equity, borderColor:'#5B9BD9', borderWidth:1.1, pointRadius:0},
       ...bmList.map((b,j)=>({label:b.name, data:b.metrics.equity, borderColor:bmPalette[j%bmPalette.length], borderWidth:1, pointRadius:0}))
     ]},
@@ -2571,8 +2839,8 @@ function renderOverviewTab(ctx){
   charts.dd=new Chart(document.getElementById('ddChart'), {
     type:'line',
     data:{ labels, datasets:[
-      {label:'動態 MPT', data:dynMetrics.dd.map(x=>x*100), borderColor:'#45C4A0', borderWidth:1.6, pointRadius:0, fill:false},
-      {label:'靜態 MPT', data:staMetrics.dd.map(x=>x*100), borderColor:'#D9A54B', borderWidth:1, pointRadius:0, fill:false},
+      {label:DYN, data:dynMetrics.dd.map(x=>x*100), borderColor:'#45C4A0', borderWidth:1.6, pointRadius:0, fill:false},
+      {label:STA, data:staMetrics.dd.map(x=>x*100), borderColor:'#D9A54B', borderWidth:1, pointRadius:0, fill:false},
       {label:'等權重配置', data:ewMetrics.dd.map(x=>x*100), borderColor:'#5B9BD9', borderWidth:1, pointRadius:0, fill:false},
       ...bmList.map((b,j)=>({label:b.name, data:b.metrics.dd.map(x=>x*100), borderColor:bmPalette[j%bmPalette.length], borderWidth:1, pointRadius:0, fill:false}))
     ]},
@@ -2636,8 +2904,8 @@ function yearlyMetricValue(key, rets, tradingDays, riskFree){
 function renderYearlyReturns(ctx){
   const {bt, bmList, evalDates, tradingDays, riskFree}=ctx;
   const series=[
-    {name:'動態 MPT', rets:bt.dyn, color:'#45C4A0'},
-    {name:'靜態 MPT', rets:bt.sta, color:'#D9A54B'},
+    {name:DYN, rets:bt.dyn, color:'#45C4A0'},
+    {name:STA, rets:bt.sta, color:'#D9A54B'},
     {name:'等權重配置', rets:bt.ew, color:'#5B9BD9'},
     ...bmList.map((b,j)=>({name:b.name+'（Benchmark）', rets:b.slice, color:bmPalette[j%bmPalette.length], bm:true}))
   ];
@@ -2736,20 +3004,20 @@ function renderRollingReturnsPanel(ctx){
       <td class="neg">${s.min.toFixed(2)}%</td>
       <td class="pos">${s.max.toFixed(2)}%</td>
       <td>${s.winRate.toFixed(1)}%</td></tr>`;
-    let rows=statRow('動態 MPT', sDyn);
+    let rows=statRow(DYN, sDyn);
     rollBmList.forEach(b=> rows+=statRow(b.name+'（Benchmark）', rollingStats(b.roll), 'var(--amber)'));
     document.querySelector('#rollStatsTable tbody').innerHTML=rows;
 
     document.getElementById('rollOutperformWrap').innerHTML=rollBmList.map(b=>{
       const outPct=rollDyn.filter((v,k)=>v>b.roll[k]).length/n*100;
-      return `<div>★ 動態 MPT 超越 <b>${b.name}</b> 之滾動勝率：<span class="${outPct>=50?'pos':'neg'}">${outPct.toFixed(1)}%</span></div>`;
+      return `<div>★ ${DYN} 超越 <b>${b.name}</b> 之滾動勝率：<span class="${outPct>=50?'pos':'neg'}">${outPct.toFixed(1)}%</span></div>`;
     }).join('');
 
     if(charts.rollLine) charts.rollLine.destroy();
     charts.rollLine=new Chart(document.getElementById('rollLineChart'), {
       type:'line',
       data:{ labels:rollDates, datasets:[
-        {label:'動態 MPT', data:rollDyn, borderColor:'#45C4A0', borderWidth:1.8, pointRadius:0},
+        {label:DYN, data:rollDyn, borderColor:'#45C4A0', borderWidth:1.8, pointRadius:0},
         ...rollBmList.map(b=>({label:b.name, data:b.roll, borderColor:b.color, borderWidth:1, pointRadius:0}))
       ]},
       options:{
@@ -2768,7 +3036,7 @@ function renderRollingReturnsPanel(ctx){
     const allSeries=[rollDyn, ...rollBmList.map(b=>b.roll)];
     const {centers, densities}=sharedBinsHistogram(allSeries, 24);
     const colors=['#45C4A0', ...rollBmList.map(b=>b.color)];
-    const names=['動態 MPT', ...rollBmList.map(b=>b.name)];
+    const names=[DYN, ...rollBmList.map(b=>b.name)];
     if(charts.rollHist) charts.rollHist.destroy();
     charts.rollHist=new Chart(document.getElementById('rollHistChart'), {
       data:{ datasets: allSeries.flatMap((series,i)=>{
@@ -3372,7 +3640,7 @@ function renderFrontierTab(ctx){
   document.querySelectorAll('#frontierWinToggle .axis-btn').forEach(b=>b.addEventListener('click',()=>{ frontierWinMode=b.dataset.w; renderFrontierTab(ctx); }));
 
   const realized=[
-    {label:'動態 MPT', series:bt.dyn, color:'#5B9BD9'}, {label:'靜態 MPT', series:bt.sta, color:'#B78AE0'}, {label:'等權重（回測）', series:bt.ew, color:'#8B93A3'}
+    {label:DYN, series:bt.dyn, color:'#5B9BD9'}, {label:STA, series:bt.sta, color:'#B78AE0'}, {label:'等權重（回測）', series:bt.ew, color:'#8B93A3'}
   ].map(x=>({label:x.label,color:x.color,...ann(x.series)}));
   const assetPts=P.names.map((n,i)=>({x:Math.sqrt(cov[i][i]*tradingDays)*100, y:mu[i]*tradingDays*100, label:n.replace(/\s+/g,' ').length>20?n.replace(/\s+/g,' ').slice(0,19)+'…':n.replace(/\s+/g,' ')}));
   charts.frontier=new Chart(document.getElementById('frontierChart'),{
@@ -3424,7 +3692,7 @@ function renderMcTab(ctx){
   target.innerHTML=`
     <div class="panel-card">
       <h3>未來 1 年（${mcResult.horizon} 交易日）淨值路徑模擬</h3>
-      <p class="sub">基於動態 MPT 歷史日報酬之對數常態分佈假設，模擬 ${m.cagr.length} 條路徑（顯示前 50 條）。</p>
+      <p class="sub">基於${DYN}歷史日報酬之對數常態分佈假設，模擬 ${m.cagr.length} 條路徑（顯示前 50 條）。</p>
       <div class="chart-box tall"><canvas id="mcPathChart"></canvas></div>
     </div>
     <div class="panel-card">
