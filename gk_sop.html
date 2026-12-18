@@ -115,10 +115,32 @@
     body{background:#fff;color:#000;} .card,.kpi,.steps li,.tbl-wrap{border-color:#bbb;background:#fff;}
     .panel[hidden]{display:none;}
   }
+  .site-header{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 24px;border-bottom:1px solid var(--border);background:var(--bg);}
+  .site-header .sh-brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--text);font-family:var(--mono);font-size:13px;font-weight:600;min-width:0;}
+  .site-header .sh-brand span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .site-header .sh-avatar{width:34px;height:34px;border-radius:50%;border:1px solid var(--border);box-shadow:0 0 0 3px var(--accent-soft);object-fit:cover;flex-shrink:0;background:var(--panel2);}
+  .site-header .sh-social{display:flex;align-items:center;gap:14px;font-family:var(--mono);font-size:12px;flex-shrink:0;}
+  .site-header .sh-social a,.site-footer a{color:var(--dim);text-decoration:none;}
+  .site-header .sh-social a:hover,.site-footer a:hover{color:var(--accent);}
+  .site-header .sh-handle{color:var(--faint);}
+  .site-footer{border-top:1px solid var(--border);padding:22px 24px 34px;font-size:12px;color:var(--faint);line-height:1.8;text-align:center;}
+  .site-footer .sf-links{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 18px;font-family:var(--mono);margin-bottom:8px;}
+  @media(max-width:700px){.site-header{padding:10px 14px;}.site-header .sh-brand{font-size:11.5px;}.site-header .sh-social .sh-handle{display:none;}}
 </style>
 <script data-goatcounter="https://leveragevolatilitylife.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body>
+<header class="site-header">
+  <a class="sh-brand" href="https://leveragevolatilitylife.github.io/" title="回到入口網站">
+    <img class="sh-avatar" src="https://leveragevolatilitylife.github.io/avatar.jpg" alt="" onerror="this.style.display='none'">
+    <span>Yung's Journey to FIRE｜Investing with Leverage &amp; Volatility</span>
+  </a>
+  <div class="sh-social">
+    <a href="https://www.instagram.com/leverage_volatility_life/" target="_blank" rel="noopener">IG</a>
+    <a href="https://www.threads.net/@leverage_volatility_life" target="_blank" rel="noopener">Threads</a>
+    <span class="sh-handle">@leverage_volatility_life</span>
+  </div>
+</header>
 <header class="top">
   <div class="wrap top-in">
     <div>
@@ -271,6 +293,17 @@
 
 </main>
 
+<footer class="site-footer">
+  <div class="sf-links">
+    <a href="https://leveragevolatilitylife.github.io/">入口</a>
+    <a href="https://leveragevolatilitylife.github.io/TWN-Investment-Notes/">投資筆記</a>
+    <a href="https://leveragevolatilitylife.github.io/TWN-Stocks-Rotation-Strategy/">波動率輪換策略儀表板</a>
+    <a href="https://leveragevolatilitylife.github.io/TWN-rotation-strategy-backtester/">輪動策略回測工作台</a>
+    <a href="https://www.instagram.com/leverage_volatility_life/" target="_blank" rel="noopener">Instagram</a>
+    <a href="https://www.threads.net/@leverage_volatility_life" target="_blank" rel="noopener">Threads</a>
+  </div>
+  本網站與所連結頁面之內容僅為個人資料整理與策略追蹤工具，不構成任何投資建議。
+</footer>
 <script>
 /*CORE-START*/
 /* 與回測平台 runGKWithdrawal 逐項對應的純計算核心（單位不限，只要全程一致） */
