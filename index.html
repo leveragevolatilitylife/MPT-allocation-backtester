@@ -357,6 +357,7 @@
         <option value="kelly">凱利（分數凱利）</option>
         <option value="hrp">HRP（層級風險平價）</option>
         <option value="cvar">CVaR（最小條件風險值）</option>
+        <option value="cdar">CDaR（最小條件回撤風險）</option>
       </select>
       <div class="field-hint" id="methodHint"></div>
       <div id="methodParams_kelly" class="method-params" style="display:none;">
@@ -380,6 +381,18 @@
           <div>
             <label>報酬權衡 κ</label>
             <input type="number" id="p_cvar_kappa" value="0" step="0.5" min="0">
+          </div>
+        </div>
+      </div>
+      <div id="methodParams_cdar" class="method-params" style="display:none;">
+        <div class="row2">
+          <div>
+            <label>信賴水準 α (%)</label>
+            <input type="number" id="p_cdar_alpha" value="90" step="1" min="50" max="99">
+          </div>
+          <div>
+            <label>報酬權衡 κ</label>
+            <input type="number" id="p_cdar_kappa" value="0" step="0.5" min="0">
           </div>
         </div>
       </div>
@@ -542,7 +555,7 @@
     <div class="empty-state" id="emptyState">
       <div class="tag">GETTING STARTED</div>
       <h2>先上傳策略日報酬 Excel，<br>開始建立你的配置回測。</h2>
-      <p>本平台以滾動視窗回測多策略資產配置，可切換六種配置方法：固定比例、等權重、凱利、MPT（均值–變異數最佳化）、HRP（層級風險平價）與 CVaR（最小條件風險值），並與同方法的全期靜態配置、等權重及自選 Benchmark 對照，另提供 PBO/DSR 過擬合檢驗、前向分析 WFA、蒙地卡羅壓力測試與 GK 動態提領分析。所有運算都在你的瀏覽器內完成，資料不會上傳到任何伺服器。</p>
+      <p>本平台以滾動視窗回測多策略資產配置，可切換七種配置方法：固定比例、等權重、凱利、MPT（均值–變異數最佳化）、HRP（層級風險平價）、CVaR（最小條件風險值）與 CDaR（最小條件回撤風險），並與同方法的全期靜態配置、等權重及自選 Benchmark 對照，另提供 PBO/DSR 過擬合檢驗、前向分析 WFA、蒙地卡羅壓力測試與 GK 動態提領分析。所有運算都在你的瀏覽器內完成，資料不會上傳到任何伺服器。</p>
       <ol>
         <li>左側「01 資料來源」：預設已自動載入 multi_strategy_data.xlsx，也可上傳自己的 .xlsx（可先下載範例檔參考格式）</li>
         <li>「02」把要納入組合的策略加入「已選」、挑選要比較的 Benchmark，並設定回測起訖日</li>
@@ -583,7 +596,7 @@
         <details open>
           <summary>配置方法介紹（03 配置方法）</summary>
           <div class="g-body">
-            <p>六種方法共用同一套滾動回測引擎：在每個再平衡日（年／半年／季／月的第一個交易日），用過去「回顧視窗」內的日報酬重新計算目標權重；兩次再平衡之間，權重隨各策略報酬自然漂移。差別只在<b>每次再平衡時怎麼決定權重</b>，以及各方法需要估計哪些統計量。</p>
+            <p>七種方法共用同一套滾動回測引擎：在每個再平衡日（年／半年／季／月的第一個交易日），用過去「回顧視窗」內的日報酬重新計算目標權重；兩次再平衡之間，權重隨各策略報酬自然漂移。差別只在<b>每次再平衡時怎麼決定權重</b>，以及各方法需要估計哪些統計量。</p>
             <table>
               <tr><th>方法</th><th>需要估計</th><th>核心目標</th><th>主要風險</th></tr>
               <tr><td>固定比例</td><td>無</td><td>回到自訂比例</td><td>比例本身可能是事後挑選</td></tr>
@@ -592,6 +605,7 @@
               <tr><td>MPT</td><td>報酬 μ、共變異數 Σ</td><td>報酬與變異數的權衡</td><td>估計誤差被放大，權重集中、換手高</td></tr>
               <tr><td>HRP</td><td>共變異數 Σ（相關性）</td><td>依相關結構分散風險</td><td>不看報酬，不保證報酬較高</td></tr>
               <tr><td>CVaR</td><td>報酬的歷史分布</td><td>壓低最差情境的平均損失</td><td>依賴視窗內的尾部樣本，計算較慢</td></tr>
+              <tr><td>CDaR</td><td>報酬的歷史路徑</td><td>壓低視窗內最嚴重回撤的平均</td><td>回撤樣本高度相關，需要較長視窗，計算最慢</td></tr>
             </table>
 
             <p><b>1. 固定比例</b></p>
@@ -647,6 +661,15 @@
               <li><b>缺點</b>：最差 5% 的樣本很少（250 日視窗只有約 12 天），估計不穩定；每次再平衡要迭代求解，比其他方法慢，開 PBO／WFA 時請縮小參數網格。</li>
             </ul>
 
+            <p><b>7. CDaR（最小條件回撤風險）</b></p>
+            <ul>
+              <li><b>原理</b>：Chekhlov、Uryasev、Zabarankin（2005）。把 CVaR 的概念套用到回撤：先算出視窗內每一天距離先前高點的回撤，CDaR<sub>α</sub> 就是「最嚴重的 1 − α 比例回撤的平均」。α → 100% 時等於最大回撤，α = 0 時等於平均回撤。</li>
+              <li><b>本平台目標</b>：最小化 CDaR<sub>α</sub> − κ·μᵀw。回撤以視窗內未複利的累積報酬計算；以平滑化 FISTA 求解，並保留目標值最小的解。</li>
+              <li><b>方法參數</b>：信賴水準 α（預設 90%）；報酬權衡 κ（0＝純粹壓低回撤）。</li>
+              <li><b>優點</b>：直接針對「回撤」這個投資人最在意的路徑風險，而不是單日損失或波動。</li>
+              <li><b>缺點</b>：回撤是路徑相依的，相鄰日子的回撤高度相關，有效樣本比天數少很多。250 日視窗常只包含一兩段主要回撤，建議回顧視窗 500 日以上。它壓低的是「過去視窗」的回撤，不保證未來回撤。</li>
+            </ul>
+
             <p><b>怎麼選、怎麼比</b></p>
             <ul>
               <li>先跑<b>等權重</b>與<b>固定比例</b>當基準。動態方法若連這兩者都贏不了，額外的複雜度就沒有價值。</li>
@@ -667,7 +690,7 @@
               <li><b>回測起訖日</b>：限制使用的資料區間；注意區間前段會先被「回顧視窗」消耗掉，評估績效從回顧視窗之後才開始。</li>
               <li><b>回顧視窗</b>：每次優化用過去幾個交易日估計期望報酬與共變異數。越短越敏感、越長越穩定但反應慢。</li>
               <li><b>再平衡週期</b>：可選每年、每半年、每季、每月；實際在每一期的第一個交易日（年＝每年 1 月、半年＝1／7 月、季＝1／4／7／10 月、月＝月初）重新求解並調整權重，期間內權重隨報酬自然漂移。回測第一天一律先建立初始配置。當日用的權重只看再平衡日以前的資料，沒有偷看未來。</li>
-              <li><b>配置方法</b>：見上方「配置方法介紹」。凱利、HRP、CVaR 有各自的方法參數，選定後會出現在選單下方；除了 MPT 與固定比例，其餘方法可用「套用個別策略上下限」開關決定是否受 04 的上下限約束。</li>
+              <li><b>配置方法</b>：見上方「配置方法介紹」。凱利、HRP、CVaR、CDaR 有各自的方法參數，選定後會出現在選單下方；除了 MPT 與固定比例，其餘方法可用「套用個別策略上下限」開關決定是否受 04 的上下限約束。</li>
               <li><b>λ 風險厭惡係數</b>：只用於 MPT。目標為最大化 μᵀw − (λ/2)·wᵀΣw。λ 越大越偏重降低風險，越小越追求報酬。</li>
               <li><b>最大總槓桿</b>：各策略權重總和上限（1.0 = 100% 持倉；1.5 = 150%）。</li>
               <li><b>04 個別策略槓桿上下限</b>：每個策略的最低／最高權重。若下限總和超過最大總槓桿、或上限總和低於最大總槓桿，優化無解，該次再平衡會沿用前期權重並以紅字標示。</li>
@@ -1144,8 +1167,8 @@ function solveQP(mu, sigma, lb, ub, S, lambda){
    ALLOCATION METHODS（可切換配置方法：固定比例／等權重／凱利／MPT／HRP／CVaR）
    所有方法共用同一個回測引擎；引擎在每次再平衡時呼叫 allocate()。
    ===================================================================== */
-const ALLOC={method:'mpt', kellyFrac:0.5, cvarAlpha:0.95, cvarKappa:0, hrpLinkage:'single', fixedW:null, useBounds:true};
-const METHOD_NAMES={fixed:'固定比例', equal:'等權重', kelly:'凱利', mpt:'MPT', hrp:'HRP', cvar:'CVaR'};
+const ALLOC={method:'mpt', kellyFrac:0.5, cvarAlpha:0.95, cvarKappa:0, cdarAlpha:0.9, cdarKappa:0, hrpLinkage:'single', fixedW:null, useBounds:true};
+const METHOD_NAMES={fixed:'固定比例', equal:'等權重', kelly:'凱利', mpt:'MPT', hrp:'HRP', cvar:'CVaR', cdar:'CDaR'};
 let DYN='動態 MPT', STA='靜態 MPT';
 function refreshMethodLabels(){
   const n=METHOD_NAMES[ALLOC.method]||'MPT';
@@ -1283,6 +1306,64 @@ function solveCVaR(win, lb, ub, S, alpha, kappa){
   return w;
 }
 
+/* ---------- 最小 CDaR（Chekhlov–Uryasev–Zabarankin 2005）----------
+   回撤以視窗內未複利累積報酬計算：dd_t = max_{s≤t} Y_s·w − Y_t·w。
+   最小化 CVaR_α(dd) − κ·μ′w；回撤的 max 取當前權重下的高點位置（次梯度），
+   CVaR 部分以 sigmoid 平滑，FISTA 求解並保留目標值最小的解。 */
+function solveCDaR(win, lb, ub, S, alpha, kappa){
+  const T=win.length, N=lb.length;
+  const sumLb=lb.reduce((a,b)=>a+b,0), sumUb=ub.reduce((a,b)=>a+b,0);
+  if(sumLb > S+1e-6 || sumUb < S-1e-6) return null;
+  const mu=meanVec(win);
+  const Y=new Array(T+1); Y[0]=new Array(N).fill(0);
+  for(let t=0;t<T;t++){ Y[t+1]=Y[t].map((v,j)=>v+win[t][j]); }
+  const M=T+1, k=1/((1-alpha)*M);
+  const ddOf=w=>{
+    const y=Y.map(r=>r.reduce((s,v,j)=>s+v*w[j],0));
+    const dd=new Array(M), pk=new Array(M); let best=0;
+    for(let t=0;t<M;t++){ if(y[t]>y[best]) best=t; pk[t]=best; dd[t]=y[best]-y[t]; }
+    return {dd, pk};
+  };
+  const objective=w=>{
+    const d=ddOf(w).dd.slice().sort((a,b)=>a-b);
+    const z=d[Math.min(M-1, Math.floor(alpha*M))];
+    let s=0; for(const v of d) if(v>z) s+=v-z;
+    return z + k*s - kappa*mu.reduce((a,m,j)=>a+m*w[j],0);
+  };
+  let G2=0; for(let t=0;t<M;t++) for(let j=0;j<N;j++) G2+=Y[t][j]*Y[t][j];
+  let w=projectSumBox(new Array(N).fill(S/N), lb, ub, S);
+  const sc=Math.max(...ddOf(w).dd, 1e-4);
+  let z=ddOf(w).dd.slice().sort((a,b)=>a-b)[Math.min(M-1, Math.floor(alpha*M))];
+  let bestW=w.slice(), bestF=objective(w);
+  for(const stage of [0.3,0.1,0.03,0.01]){
+    const sm=stage*sc;
+    const L=(k/(4*sm))*(4*G2+M) + 1e-12;
+    let yw=w.slice(), yz=z, t=1;
+    for(let it=0; it<400; it++){
+      const {dd, pk}=ddOf(yw);
+      const gw=new Array(N).fill(0); let gz=1;
+      for(let r=0;r<M;r++){
+        const x=(dd[r]-yz)/sm;
+        const sg=x>35? 1 : x<-35? 0 : 1/(1+Math.exp(-x));
+        if(sg<1e-12) continue;
+        gz-=k*sg;
+        const a=Y[pk[r]], b=Y[r];
+        for(let j=0;j<N;j++) gw[j]+=k*sg*(a[j]-b[j]);
+      }
+      for(let j=0;j<N;j++) gw[j]-=kappa*mu[j];
+      const wNew=projectSumBox(yw.map((x,j)=>x-gw[j]/L), lb, ub, S);
+      const zNew=yz-gz/L;
+      const tNew=(1+Math.sqrt(1+4*t*t))/2, m=(t-1)/tNew;
+      yw=projectSumBox(wNew.map((x,j)=>x+m*(x-w[j])), lb, ub, S); yz=zNew+m*(zNew-z);
+      w=wNew; z=zNew; t=tNew;
+      if(it%20===19){ const f=objective(w); if(f<bestF){ bestF=f; bestW=w.slice(); } }
+    }
+    const f=objective(w); if(f<bestF){ bestF=f; bestW=w.slice(); }
+    w=bestW.slice();
+  }
+  return bestW;
+}
+
 /* ---------- 統一入口：回傳目標權重（總和 = S，凱利為 ≤ S）；無解回傳 null ---------- */
 function allocate(win, lb, ub, S, lambda){
   const N=lb.length, m=ALLOC.method;
@@ -1311,6 +1392,9 @@ function allocate(win, lb, ub, S, lambda){
   }
   if(m==='cvar'){
     return solveCVaR(win, lo, hi, S, ALLOC.cvarAlpha, ALLOC.cvarKappa);
+  }
+  if(m==='cdar'){
+    return solveCDaR(win, lo, hi, S, ALLOC.cdarAlpha, ALLOC.cdarKappa);
   }
   return null;
 }
@@ -2253,11 +2337,12 @@ const METHOD_HINTS={
   equal:'每次再平衡回到 1/N；開啟上下限時，會把 1/N 投影到可行區間。',
   kelly:'多資產分數凱利：最大化 μ′w − w′Σw／(2c)，總曝險 ≤ 最大總槓桿，未用完的部位視為現金（報酬 0）。最佳槓桿常大於 1，總槓桿上限 1 時多半被上限卡住、結果接近 MPT；要看凱利效果請提高上限。λ 欄位對此方法無作用。',
   hrp:'層級風險平價（López de Prado 2016）：用相關性分群後逐層按群組變異數分配，不估報酬、不反轉共變異數矩陣。波動為 0 的資產（如 Cash）不參與分群，只拿到下限。',
-  cvar:'最小化歷史模擬 CVaR（Rockafellar–Uryasev，平滑化 FISTA 求解）；κ>0 時加入報酬權衡項 −κ·μ′w。計算較慢，PBO/WFA 網格請縮小。'
+  cvar:'最小化歷史模擬 CVaR（Rockafellar–Uryasev，平滑化 FISTA 求解）；κ>0 時加入報酬權衡項 −κ·μ′w。計算較慢，PBO/WFA 網格請縮小。',
+  cdar:'最小化回顧視窗內的條件回撤風險 CDaR（最差 1−α 比例回撤的平均）；κ>0 時加入報酬權衡項 −κ·μ′w。回撤需要較長路徑，建議回顧視窗 500 日以上；計算最慢，PBO/WFA 網格請縮小。'
 };
 function updateMethodUI(){
   const m=document.getElementById('p_method').value;
-  ['kelly','hrp','cvar'].forEach(k=>{ const el=document.getElementById('methodParams_'+k); if(el) el.style.display=(m===k)?'block':'none'; });
+  ['kelly','hrp','cvar','cdar'].forEach(k=>{ const el=document.getElementById('methodParams_'+k); if(el) el.style.display=(m===k)?'block':'none'; });
   document.getElementById('methodHint').textContent=METHOD_HINTS[m]||'';
   document.getElementById('fixedBlock').style.display=(m==='fixed')?'block':'none';
   document.getElementById('useBoundsRow').style.display=(m==='fixed'||m==='mpt')?'none':'flex';
@@ -2268,6 +2353,8 @@ function readAllocUI(N){
   ALLOC.kellyFrac=parseFloat(g('p_kelly').value)||0.5;
   ALLOC.cvarAlpha=Math.min(0.995, Math.max(0.5, (parseFloat(g('p_cvar_alpha').value)||95)/100));
   ALLOC.cvarKappa=Math.max(0, parseFloat(g('p_cvar_kappa').value)||0);
+  ALLOC.cdarAlpha=Math.min(0.99, Math.max(0.5, (parseFloat(g('p_cdar_alpha').value)||90)/100));
+  ALLOC.cdarKappa=Math.max(0, parseFloat(g('p_cdar_kappa').value)||0);
   ALLOC.hrpLinkage=g('p_hrp_link').value;
   ALLOC.useBounds=(ALLOC.method==='mpt'||ALLOC.method==='fixed')? true : g('togBounds').classList.contains('on');
   const fw=[]; for(let i=0;i<N;i++){ const el=g('fw_'+i); fw.push(el? Math.max(0, parseFloat(el.value)||0) : 0); }
@@ -2291,7 +2378,7 @@ updateMethodUI();
 
 /* ---------- 參數設定存檔（localStorage，數量不設上限）---------- */
 const PRESET_KEY='mpt_param_presets_v1';
-const PRESET_INPUT_IDS=['p_tradingDays','p_rf','p_lookback','p_rebal','p_maxlev','p_lambda','p_method','p_kelly','p_cvar_alpha','p_cvar_kappa','p_hrp_link',
+const PRESET_INPUT_IDS=['p_tradingDays','p_rf','p_lookback','p_rebal','p_maxlev','p_lambda','p_method','p_kelly','p_cvar_alpha','p_cvar_kappa','p_cdar_alpha','p_cdar_kappa','p_hrp_link',
   'p_wfa_is','p_wfa_oos','p_wfa_metric','p_mcsims','p_mchorizon',
   'p_gk_portfolio','p_gk_wr','p_gk_inflation','p_gk_years','p_gk_freq','p_gk_sims'];
 const PRESET_TOGGLE_IDS=['togPbo','togWfa','togMc','togGk','togBounds'];
