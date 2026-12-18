@@ -3995,7 +3995,7 @@ function dcaRun(rets, flag, dayT, a, b, p, keepSeries){
 }
 function renderDcaTab(ctx){
   const target=document.getElementById('dcaContent'); if(!target) return;
-  const {bt, bmList, evalDates, P}=ctx;
+  const {bt, bmList, evalDates, P}=ctx; const td=ctx.tradingDays||250;
   if(charts.dca){ charts.dca.destroy(); delete charts.dca; }
   const n=bt.numEval, offset=P.dates.length-n;
   const dayT=evalDates.map(d=>d.getTime()/86400000);
@@ -4047,6 +4047,23 @@ function renderDcaTab(ctx){
   }));
   const wan=x=>(x/10000).toLocaleString('en-US',{maximumFractionDigits:1})+' 萬';
   const pc=(x,d=1)=> x==null? '—' : (x*100).toFixed(d)+'%';
+  // 同一筆總資金的對照：一次全部投入（評估第一天）vs 定期定額（尚未投入的部分放現金、報酬 0%）
+  const totalCap=res[0].contrib, spanYears=Math.max(1/365,(dayT[last]-dayT[0])/365);
+  const pathStats=(W)=>{ // W[i]：第 i 日收盤總資產；起點總資產＝totalCap
+    let prev=totalCap, peak=totalCap, mdd=0; const rs=[];
+    for(let i=0;i<W.length;i++){ rs.push(W[i]/prev-1); prev=W[i]; if(W[i]>peak) peak=W[i]; else { const d=(peak-W[i])/peak; if(d>mdd) mdd=d; } }
+    const endW=W[W.length-1];
+    return {end:endW, total:endW/totalCap-1, cagr:Math.pow(endW/totalCap,1/spanYears)-1, vol:std(rs)*Math.sqrt(td), mdd};
+  };
+  const cmp=res.map(r=>{
+    const dcaW=r.val.map((v,i)=>v+(totalCap-r.con[i]));
+    let e=totalCap*(1-p.fee); const lumpW=r.rets.map(x=>{ e*=1+x; return e; });
+    return {name:r.name, color:r.color, dca:pathStats(dcaW), lump:pathStats(lumpW)};
+  });
+  const rowsCmp=cmp.map(c=>{
+    const row=(lab,m)=>`<td style="text-align:left">${lab}</td><td>${wan(m.end)}</td><td class="${m.total>=0?'pos':'neg'}">${pc(m.total)}</td><td>${pc(m.cagr)}</td><td>${pc(m.vol)}</td><td class="neg">${pc(-m.mdd)}</td>`;
+    return `<tr><td rowspan="2" style="vertical-align:middle">${c.name}</td>${row('定期定額',c.dca)}</tr><tr>${row('一次全部投入',c.lump)}</tr>`;
+  }).join('');
   const rowsMain=res.map(r=>`<tr><td>${r.name}</td><td>${wan(r.contrib)}</td><td>${wan(r.end)}</td><td>${r.mult.toFixed(2)}x</td><td>${pc(r.xirr)}</td><td>${pc(-r.mdd)}</td><td>${wan(r.lump)}（年化 ${pc(r.lumpCagr)}）</td></tr>`).join('');
   const rowsRoll=res.map((r,i)=>`<tr><td>${r.name}</td>${horizons.map((H,k)=>{ const q=roll[i][k]; return `<td>${pc(q.med)}</td><td>${pc(q.worst)}</td><td>${pc(q.loss,0)}</td>`; }).join('')}</tr>`).join('');
   const nums=horizons.map((H,k)=>`${H} 年 ${roll[0][k].n} 個起點`).join('、');
@@ -4065,6 +4082,12 @@ function renderDcaTab(ctx){
       <h3>全期間結果（${REB_NAMES[dcaState.freq]}投入 ${wan(p.amt)}${p.init>0?'，初始本金 '+wan(p.init):''}）</h3>
       <p class="sub">XIRR 為依實際投入日期計算的年化內部報酬率；市值最大回撤指帳戶市值（含投入）自高點的最大跌幅。「同額單筆投入」是把相同的累計本金在評估第一天一次投入的期末資產，用來對照分批投入的差異。</p>
       <div style="overflow-x:auto"><table><thead><tr><th>標的</th><th>累計投入</th><th>期末資產</th><th>倍數</th><th>XIRR</th><th>市值最大回撤</th><th>同額單筆投入期末</th></tr></thead><tbody>${rowsMain}</tbody></table></div>
+    </div>
+    <div class="panel-card">
+      <h3>定期定額 vs 一次全部投入（同一筆總資金）</h3>
+      <p class="sub">把累計投入的 ${wan(totalCap)} 視為同一筆總資金：<b>一次全部投入</b>＝評估第一天全額買進；<b>定期定額</b>＝分批買進，尚未投入的部分放現金（報酬 0%）。兩者都用「總資產」（已投入市值＋未投入現金）計算，因此報酬率、年化標準差（日報酬標準差 × √${td}）與最大回撤可直接比較。</p>
+      <div style="overflow-x:auto"><table><thead><tr><th>標的</th><th style="text-align:left">方式</th><th>期末總資產</th><th>總報酬率</th><th>年化報酬</th><th>年化標準差</th><th>最大回撤</th></tr></thead><tbody>${rowsCmp}</tbody></table></div>
+      <p class="sub" style="margin:10px 0 0">解讀：長期上漲時，一次投入通常報酬較高；定期定額因為一部分資金長期閒置在現金，年化標準差通常較小，但報酬被稀釋；最大回撤則取決於最深的下跌發生時，資金已經投入多少（下跌若發生在期間後段、資金多已投入，兩者回撤就會很接近）。這是「用報酬換平順」，不是免費午餐；年化報酬以評估期間總年數計，並非 XIRR。現金不計利息，計入的成本只有你填的「每筆投入成本」。</p>
     </div>
     <div class="panel-card">
       <h3>滾動起點：不同時間開始定期定額，結果差多少</h3>
