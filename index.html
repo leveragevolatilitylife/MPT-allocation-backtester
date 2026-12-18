@@ -4208,7 +4208,7 @@ function renderDcaTab(ctx){
 
 function renderMcTab(ctx){
   const target=document.getElementById('mcContent');
-  const {mcResult, tradingDays}=ctx;
+  const {mcResult, tradingDays, dynMetrics, riskFree}=ctx;
   if(!mcResult){
     target.innerHTML=`<div class="panel-card"><p class="sub">此次分析未啟用蒙地卡羅未來壓力測試（可於左側「進階檢驗模組」開啟後重新執行）。</p></div>`;
     return;
@@ -4224,7 +4224,50 @@ function renderMcTab(ctx){
     {key:'upi', title:'潰瘍績效指數 UPI', pct:false, risk:false},
   ];
 
+  // ===== 字卡與結果說明 =====
+  const nSim=m.cagr.length, H=mcResult.horizon;
+  const retArr=m.cagr.map(c=>Math.pow(1+c, H/tradingDays)-1);          // 模擬期間的累積報酬
+  const q=(arr,pp)=>percentile(arr,pp);
+  const pc1=x=>(x>=0?'+':'−')+Math.abs(x*100).toFixed(1)+'%';
+  const pcA=x=>(x*100).toFixed(1)+'%';
+  const share=(arr,f)=>arr.filter(f).length/arr.length;
+  const rMed=q(retArr,50), r5=q(retArr,5), r95=q(retArr,95);
+  const pLoss=share(retArr,x=>x<0), pLoss10=share(retArr,x=>x<-0.10);
+  const mddMed=q(m.mdd,50), mdd95=q(m.mdd,95), pMdd20=share(m.mdd,x=>x>0.20), pMdd30=share(m.mdd,x=>x>0.30);
+  const shMed=q(m.sharpe,50);
+  const histCagr=dynMetrics? dynMetrics.cagr : null, histMdd=dynMetrics? dynMetrics.mdd : null, histVol=dynMetrics? dynMetrics.vol : null;
+  const histMddRank= histMdd!=null? share(m.mdd,x=>x<histMdd) : null;   // 歷史 MDD 在模擬分布中的百分位
+  const kc=(l,v,sub,cls)=>`<div class="kpi"><div class="l">${l}</div><div class="v ${cls||''}" style="font-size:17px">${v}</div>${sub?`<div style="font-size:10.5px;color:var(--text-dim);margin-top:3px">${sub}</div>`:''}</div>`;
+  const cards=`<div class="kpi-strip" style="margin:12px 0 4px">
+      ${kc('未來 1 年報酬（中位）', pc1(rMed), histCagr!=null?`歷史回測 CAGR ${pcA(histCagr)}`:'', rMed>=0?'pos':'neg')}
+      ${kc('悲觀情境（5% 分位）', pc1(r5), '20 次中有 1 次比這更差', r5>=0?'pos':'neg')}
+      ${kc('樂觀情境（95% 分位）', pc1(r95), '20 次中有 1 次比這更好', 'pos')}
+      ${kc('1 年虧損機率', pcA(pLoss), `虧超過 10% 的機率 ${pcA(pLoss10)}`, pLoss>0.3?'neg':'')}
+      ${kc('最大回撤（中位）', '−'+pcA(mddMed), histMdd!=null?`歷史回測 MDD −${pcA(histMdd)}`:'', 'neg')}
+      ${kc('最大回撤（最糟 5%）', '−'+pcA(mdd95), '95% 分位：20 次中有 1 次更深', 'neg')}
+      ${kc('回撤超過 20% 的機率', pcA(pMdd20), `超過 30% 的機率 ${pcA(pMdd30)}`, pMdd20>0.3?'neg':'')}
+      ${kc('Sharpe（中位）', shMed.toFixed(2), `無風險利率 ${pcA(riskFree||0)}`)}
+    </div>`;
+  const histNote= histMdd!=null? (histMddRank>=0.85
+      ? `<li><b>歷史回撤比多數模擬更深</b>：歷史回測的 MDD −${pcA(histMdd)} 落在模擬分布約第 ${(histMddRank*100).toFixed(0)} 百分位，代表實際的回撤比「常態隨機」更嚴重（肥尾、波動聚集），本測試的回撤結果偏樂觀，請以歷史 MDD 與「報酬分布分析」的尾部檢查為準。</li>`
+      : `<li><b>歷史 MDD 與模擬相符</b>：歷史回測 MDD −${pcA(histMdd)} 落在模擬分布約第 ${(histMddRank*100).toFixed(0)} 百分位，沒有明顯被低估；但常態假設仍不含肥尾與波動聚集，極端情境可能更糟。</li>`) : '';
+  const summary=`<p class="sub" style="margin:0 0 10px;font-size:13px;line-height:1.75">依${DYN}歷史日報酬的平均與波動（歷史年化波動 ${histVol!=null?pcA(histVol):'—'}），模擬 ${nSim.toLocaleString('en-US')} 條未來 ${H} 個交易日的路徑：1 年報酬的中位數為 <b>${pc1(rMed)}</b>，5%–95% 的範圍是 <b>${pc1(r5)} ～ ${pc1(r95)}</b>；其中 <b>${pcA(pLoss)}</b> 的路徑在期末是虧損的。期間內最大回撤的中位數為 <b>−${pcA(mddMed)}</b>，最糟的 5% 路徑回撤會超過 <b>−${pcA(mdd95)}</b>，有 <b>${pcA(pMdd20)}</b> 的路徑回撤超過 20%。</p>`;
+  const guide=`<div class="panel-card"><div class="sub" style="margin:0;font-size:13px;line-height:1.75">
+      <b style="color:#E6E9EF">怎麼看這些結果</b>
+      <ul style="margin:6px 0 0 18px;padding:0">
+        <li><b>百分位的意思</b>：模擬跑了 ${nSim.toLocaleString('en-US')} 次，5% 分位＝由差到好排序第 5% 的那一次。報酬類指標（CAGR、Sharpe 等）5% 是悲觀、95% 是樂觀；風險類指標（波動、MDD、UI）則相反，95% 才是最糟。</li>
+        <li><b>模擬做了什麼</b>：用${DYN}歷史日報酬取對數後的平均與標準差，假設未來每天的報酬獨立、服從對數常態分布，往後隨機抽 ${H} 天，重複很多次。它回答的是「如果未來的平均與波動和過去一樣，結果會散開多少」。</li>
+        <li><b>它沒有包含的風險</b>：真實報酬是肥尾的（極端日子比常態多得多）、且極端日子會成群出現（波動聚集），這些都不在模擬裡，所以回撤與虧損機率偏樂觀。可到「個別策略 / 相關性」或「配置績效總覽」的報酬分布分析檢查尾部。</li>
+        ${histNote}
+        <li><b>平均報酬本身也不確定</b>：這裡直接把歷史平均當成未來平均；歷史上漲越多的區間，推出的未來報酬就越高。圖上的範圍只反映「路徑的隨機性」，不含「平均估計錯誤」，實際不確定性更大。</li>
+        <li>路徑圖只畫前 50 條；上方 7 張分布圖的藍線是中位數，兩側的線是 5%／95% 分位。以上為歷史資料的模擬，不代表未來，不構成投資建議。</li>
+      </ul></div></div>`;
+
   target.innerHTML=`
+    <div class="panel-card">
+      <h3>壓力測試結果摘要</h3>
+      ${summary}${cards}
+    </div>
     <div class="panel-card">
       <h3>未來 1 年（${mcResult.horizon} 交易日）淨值路徑模擬</h3>
       <p class="sub">基於${DYN}歷史日報酬之對數常態分佈假設，模擬 ${m.cagr.length} 條路徑（顯示前 50 條）。</p>
@@ -4234,7 +4277,8 @@ function renderMcTab(ctx){
       <h3>7 大績效與風險指標機率分佈</h3>
       <p class="sub">報酬/效益類指標（CAGR, Sharpe, Sortino, UPI）數值越大越好，5% 分位為悲觀、95% 分位為樂觀；風險/損失類指標（波動度, MDD, UI）數值越小越好，5% 分位為樂觀、95% 分位為悲觀。</p>
       <div class="mc-grid" id="mcGrid"></div>
-    </div>`;
+    </div>
+    ${guide}`;
 
   const mcPathChart=document.getElementById('mcPathChart');
   const xs=Array.from({length:mcResult.horizon+1},(_,i)=>i);
