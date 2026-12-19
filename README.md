@@ -98,6 +98,9 @@ A: 可以，在同一個 Settings → Pages 頁面的 Custom domain 欄位設定
 
 - 各來源更新進度不同，新增日期取「各來源最新日的最小值」；晚到的來源只會讓當週少補幾天，下週自動補上。
 - 只在最上方插入新列，既有儲存格（含 T 欄 RANDBETWEEN 公式快取值）逐字不動。
+- **驗證擋下更新時**（exit 2，代表來源歷史被回溯修改或對不上）：先查原因，不要用 `--force`。確認來源才是對的欄位後，可手動用
+  `--rebuild 2,5,12,14,15`（欄位索引為 Strategies 欄）以來源改寫既有儲存格再補新列；寫完會逐格驗證「只有指定欄位、且為來源值的儲存格被改」。
+  欄 14（Barometer）只改來源涵蓋的日期，欄 15 隨欄 14 重算。排程本身不會自動 rebuild。
 - 寫入前會拿目前檔案最近 10 列重算驗證各欄來源對照；對不上就中止、不 commit（workflow 顯示失敗）。
 - **一次性設定**：本 repo Settings → Secrets and variables → Actions 新增 `SOURCE_REPOS_TOKEN`（fine-grained PAT，
   對上述 3 個 repo 授權 Contents: Read-only）。第一次建議用 Actions → weekly-update-data → Run workflow（dry_run=true）
