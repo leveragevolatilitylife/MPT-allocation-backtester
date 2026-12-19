@@ -281,9 +281,12 @@ def main():
         for j, x in newvals[d].items():
             assert abs(B_['Strategies'].cell(2 + k, j + 1).value - x) < 1e-12
     chg = ''.join(f'  改寫欄{j}：{c} 格\n' for j, c in sorted(cnt.items())) if rb else ''
-    msg = (chg + f'已補 {n} 個交易日：{new[-1]} ~ {new[0]}（原最新 {last}）\n'
-           f'各來源最新日：{ {k: str(v) for k, v in lasts.items()} }\n'
-           + ''.join(f'  {d}  Hybrid IV {newvals[d][1]:+.2%}  Hybrid III {newvals[d][2]:+.2%}  Tail {newvals[d][14]:+.2%}  SPY {newvals[d][21]:+.2%}\n' for d in new))
+    if n:
+        msg = (chg + f'已補 {n} 個交易日：{new[-1]} ~ {new[0]}（原最新 {last}）\n'
+               f'各來源最新日：{ {k: str(v) for k, v in lasts.items()} }\n'
+               + ''.join(f'  {d}  Hybrid IV {newvals[d][1]:+.2%}  Hybrid III {newvals[d][2]:+.2%}  Tail {newvals[d][14]:+.2%}  SPY {newvals[d][21]:+.2%}\n' for d in new))
+    else:
+        msg = chg + f'沒有新日期（目前最新 {last}），只改寫既有儲存格。\n'
     print(msg)
     if a.summary: open(a.summary, 'w', encoding='utf8').write(msg)
     return 0
