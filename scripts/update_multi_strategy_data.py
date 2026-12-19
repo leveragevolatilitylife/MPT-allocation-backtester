@@ -115,6 +115,8 @@ def main():
     ap.add_argument('--summary', default=None)
     ap.add_argument('--check-rows', type=int, default=10)
     ap.add_argument('--force', action='store_true', help='驗證不過也照寫（不建議）')
+    ap.add_argument('--rebuild', default='', help='以來源改寫「既有列」的指定欄位（逗號分隔的 Strategies 欄位索引，例：2,5,12,14,15）。'
+                    '只改來源有該日資料且數值不同的儲存格；欄 14（Barometer）以來源涵蓋日期為限，欄 15 隨欄 14 重算。')
     a = ap.parse_args()
 
     # 目前檔案的值（用來驗證與找最新日）
@@ -130,14 +132,37 @@ def main():
     src = Sources(a)
     cut, lasts = src.latest_common()
     print('各來源最新日：', {k: str(v) for k, v in lasts.items()}, '→ 可更新到', cut)
+    # 0) --rebuild：算出「既有列」要被來源改寫的儲存格 {(日期, 欄): 新值}
+    rb = {int(x) for x in a.rebuild.split(',') if x.strip()}
+    over = {}
+    for d in sorted(rows):
+        for j in sorted(rb):
+            if j == 15:
+                if d not in src.v[14]: continue
+                x = 1.3 * src.v[14][d] - FIN
+            elif j == 14:
+                if d not in src.v[14]: continue
+                x = src.v[14][d]
+            elif j in SRC:
+                if d not in src.v[j]: continue
+                x = src.v[j][d]
+            else:
+                raise SystemExit(f'--rebuild 不支援欄 {j}')
+            y = rows[d][j]
+            if not isinstance(y, (int, float)) or abs(x - y) > TOL:
+                over[(d, j)] = x
+    if rb:
+        cnt = {j: sum(1 for (_, c) in over if c == j) for j in sorted(rb)}
+        print('--rebuild 將改寫既有儲存格：', cnt, flush=True)
+
     new = sorted((d for d in src.v[1] if last < d <= cut), reverse=True)
-    if not new:
+    if not new and not over:
         msg = f'已是最新（目前 {last}；來源最短到 {cut}：{ {k: str(v) for k, v in lasts.items()} }）'
         print(msg)
         if a.summary: open(a.summary, 'w', encoding='utf8').write(msg + '\n')
         return 10
 
-    # 1) 驗證：最近幾列，來源重算值要等於目前檔案的值
+    # 1) 驗證：最近幾列，來源重算值要等於目前檔案的值（--rebuild 指定的欄位改以來源為準，不在此驗證）
     bad = []
     for d in sorted(rows, reverse=True)[:a.check_rows]:
         try:
@@ -145,7 +170,7 @@ def main():
         except KeyError as e:
             bad.append(f'{d}: {e}'); continue
         for j, x in r.items():
-            if j == 22: continue
+            if j == 22 or j in rb: continue
             y = rows[d][j]
             if not isinstance(y, (int, float)) or abs(x - y) > TOL:
                 bad.append(f'{d} 欄{j}: 檔案={y} 來源={x}')
@@ -191,9 +216,31 @@ def main():
             out.append('<row r="%d"%s>%s</row>' % (r, m.group(1), ''.join(parts)))
         return ''.join(out)
 
+    BENCH_INV = {v: k for k, v in BENCH.items()}      # Strategies 欄 -> Benchmarks 欄
+
+    def patch_existing(xml, colmap):
+        """colmap: {欄位索引: {日期: 新值}}；以日期序號找列，只替換該儲存格的 <v>。"""
+        rowof = {}
+        for m in re.finditer(r'<row r="(\d+)"[^>]*><c r="A\d+"[^>]*><v>(\d+)</v>', xml):
+            rowof[int(m.group(2))] = int(m.group(1))
+        for ci, dv in colmap.items():
+            L = chr(65 + ci)
+            for d, x in dv.items():
+                r = rowof[serial(d)]
+                pat = re.compile(r'(<c r="%s%d"(?: s="\d+")?>)<v>[^<]*</v>' % (L, r))
+                xml, k = pat.subn(lambda m: m.group(1) + '<v>%s</v>' % fmt(x), xml)
+                assert k == 1, f'找不到可改寫的儲存格 {L}{r}（{d}）'
+        return xml
+
+    strat_map, bench_map = {}, {}
+    for (d, j), x in over.items():
+        strat_map.setdefault(j, {})[d] = x
+        if j in BENCH_INV: bench_map.setdefault(BENCH_INV[j], {})[d] = x
+
     for sheet, mapping in (('xl/worksheets/sheet1.xml', lambda v, ci: v[ci]),
                            ('xl/worksheets/sheet2.xml', lambda v, ci: v[BENCH[ci]])):
         xml = files[sheet].decode('utf8')
+        xml = patch_existing(xml, strat_map if sheet.endswith('sheet1.xml') else bench_map)
         old2 = re.search(r'<row r="2".*?</row>', xml).group(0)
         sh = shift(xml)
         i = sh.index('<row r="%d"' % (2 + n))
@@ -214,8 +261,15 @@ def main():
         x, y = A_[sn], B_[sn]
         assert y.max_row == x.max_row + n, f'{sn} 列數不對'
         for r in range(2, x.max_row + 1):
+            dkey = x.cell(r, 1).value.date() if isinstance(x.cell(r, 1).value, dt.datetime) else None
             for c in range(1, x.max_column + 1):
-                if x.cell(r, c).value != y.cell(r + n, c).value:
+                sc = (c - 1) if sn == 'Strategies' else BENCH.get(c - 1)
+                want = over.get((dkey, sc)) if (dkey and sc is not None) else None
+                got = y.cell(r + n, c).value
+                if want is not None:
+                    if abs(got - want) > 1e-12:
+                        raise SystemExit(f'改寫值不符：{sn} R{r}C{c}')
+                elif x.cell(r, c).value != got:
                     raise SystemExit(f'舊資料被改到：{sn} R{r}C{c}')
         ds = [y.cell(r, 1).value for r in range(2, y.max_row + 1) if y.cell(r, 1).value is not None]
         assert all(ds[i] > ds[i + 1] for i in range(len(ds) - 1)), f'{sn} 日期未遞減'
@@ -226,7 +280,8 @@ def main():
     for k, d in enumerate(new):
         for j, x in newvals[d].items():
             assert abs(B_['Strategies'].cell(2 + k, j + 1).value - x) < 1e-12
-    msg = (f'已補 {n} 個交易日：{new[-1]} ~ {new[0]}（原最新 {last}）\n'
+    chg = ''.join(f'  改寫欄{j}：{c} 格\n' for j, c in sorted(cnt.items())) if rb else ''
+    msg = (chg + f'已補 {n} 個交易日：{new[-1]} ~ {new[0]}（原最新 {last}）\n'
            f'各來源最新日：{ {k: str(v) for k, v in lasts.items()} }\n'
            + ''.join(f'  {d}  Hybrid IV {newvals[d][1]:+.2%}  Hybrid III {newvals[d][2]:+.2%}  Tail {newvals[d][14]:+.2%}  SPY {newvals[d][21]:+.2%}\n' for d in new))
     print(msg)
