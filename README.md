@@ -6,7 +6,7 @@
 index.html                  ← 回測平台本體（開啟網站看到的頁面）
 multi_strategy_data.xlsx    ← 預設資料（網站開啟時會自動載入這份檔案）
 gk_sop.html                 ← GK 護欄動態提領操作 SOP（平台 GK 分頁有連結；網址：/gk_sop.html）
-allocation_methods.html     ← 配置方法互動教學（等權重、凱利、MPT、IVW、ERC、HRP；側欄與首頁說明有連結）
+allocation_methods.html     ← 配置方法互動教學（等權重、凱利、MPT、IVW、ERC、CVaR、CDaR、HRP；側欄與首頁說明有連結）
 ```
 
 網頁載入時會自動用瀏覽器的 `fetch()` 去讀取**同一個資料夾**裡檔名完全是
