@@ -219,9 +219,9 @@ nav.toc a.hrp{color:var(--accent);border-color:rgba(201,128,95,.5)}
     <p>前面的方法都只用 μ 和 Σ，等於假設報酬是常態分布。但股票的真實分布左尾很厚，而且大跌時資產會一起跌。CVaR 直接看報酬的歷史（或模擬）分布，專門壓低最壞那幾天的平均損失。</p>
     <p><b>VaR</b>（風險值）是「α 信賴水準下的損失門檻」：α = 95% 時，100 天中最差的 5 天至少會虧這麼多。<b>CVaR</b>（又稱 Expected Shortfall）是「超過門檻那幾天的平均損失」，它看到了尾部有多深，VaR 看不到。</p>
     <div class="formula">CVaRα(w) = min_z  z + 1/((1−α)T) · Σₜ max(0, −rₜᵀw − z)</div>
-    <p>Rockafellar 與 Uryasev（2000）證明，這個寫法把 CVaR 變成線性規劃，最佳的 z 剛好就是 VaR。目標是最小化 CVaRα − κ·μᵀw，κ = 0 時只管尾部，κ 越大越重視報酬（本頁以平滑化 FISTA 求解，不放空、總和 100%）。</p>
+    <p>Rockafellar 與 Uryasev（2000）證明，這個寫法把 CVaR 變成線性規劃，最佳的 z 剛好就是 VaR。目標是最小化 CVaRα − κ·（年化預期報酬），κ = 0 時只管尾部，κ 越大越重視報酬。κ = 0.5 表示「年化報酬多 1%，願意多承擔 0.5% 的日 CVaR」（本頁以平滑化 FISTA 求解，不放空、總和 100%）。</p>
     <div class="sl"><label for="cvA"><span>信賴水準 α</span><span id="cvAV"></span></label><input type="range" id="cvA" min="0.8" max="0.99" step="0.01" value="0.95"></div>
-    <div class="sl"><label for="cvK"><span>報酬權衡 κ</span><span id="cvKV"></span></label><input type="range" id="cvK" min="0" max="5" step="0.25" value="0"></div>
+    <div class="sl"><label for="cvK"><span>報酬權衡 κ</span><span id="cvKV"></span></label><input type="range" id="cvK" min="0" max="1" step="0.05" value="0"></div>
     <div class="pc"><div><b style="color:var(--accent)">優點</b><ul><li>不假設常態，直接處理厚尾與偏態</li><li>會獎勵在大跌時反而上漲的避險資產</li></ul></div><div><b style="color:var(--ink2)">缺點</b><ul><li>最差 5% 的樣本很少，估計不穩</li><li>需要逐日資料，計算比變異數慢</li></ul></div></div>
   </div>
   <div class="card wl" id="wl_cvar"></div>
@@ -244,9 +244,9 @@ nav.toc a.hrp{color:var(--accent);border-color:rgba(201,128,95,.5)}
     <p>投資人最難熬的往往不是單日大跌，而是一段又長又深的回撤。CVaR 只看單日損失，連續五天各跌 2% 在它眼裡不算極端；CDaR 看的是「距離前高跌了多少」這條路徑。</p>
     <p>先算出每一天的回撤 ddₜ（距離先前高點的跌幅），把所有回撤由小到大排好，<b>CDaRα 就是最嚴重那 1 − α 比例回撤的平均</b>。α → 100% 時等於最大回撤，α = 0 時等於平均回撤。</p>
     <div class="formula">ddₜ(w) = max_{s≤t} Yₛᵀw − Yₜᵀw ，  CDaRα(w) = CVaRα( dd(w) )</div>
-    <p>Chekhlov、Uryasev 與 Zabarankin（2005）把它寫成和 CVaR 一樣的線性規劃。Yₜ 是到第 t 天為止的累積報酬（未複利）。目標是最小化 CDaRα − κ·μᵀw。</p>
+    <p>Chekhlov、Uryasev 與 Zabarankin（2005）把它寫成和 CVaR 一樣的線性規劃。Yₜ 是到第 t 天為止的累積報酬（未複利）。目標是最小化 CDaRα − κ·（年化預期報酬）。回撤是整段累積的跌幅，數值比單日損失大得多，所以 κ 的範圍也比 CVaR 大：κ = 4 表示「年化報酬多 1%，願意多承擔 4% 的 CDaR」。</p>
     <div class="sl"><label for="cdA"><span>信賴水準 α</span><span id="cdAV"></span></label><input type="range" id="cdA" min="0.5" max="0.99" step="0.01" value="0.9"></div>
-    <div class="sl"><label for="cdK"><span>報酬權衡 κ</span><span id="cdKV"></span></label><input type="range" id="cdK" min="0" max="5" step="0.25" value="0"></div>
+    <div class="sl"><label for="cdK"><span>報酬權衡 κ</span><span id="cdKV"></span></label><input type="range" id="cdK" min="0" max="10" step="0.25" value="0"></div>
     <div class="pc"><div><b style="color:var(--accent)">優點</b><ul><li>直接針對回撤這個路徑風險</li><li>重視「跌了多久、跌多深」，接近投資人的真實感受</li></ul></div><div><b style="color:var(--ink2)">缺點</b><ul><li>相鄰日子的回撤高度相關，有效樣本很少，需要長資料</li><li>壓低的是過去路徑的回撤，不保證未來</li><li>計算最慢</li></ul></div></div>
   </div>
   <div class="card wl" id="wl_cdar"></div>
@@ -489,6 +489,7 @@ function solveCVaRCore(X, alpha, kappa, proj, w0, iters){
   const loss=w=>X.map(r=>{let s=0; for(let j=0;j<N;j++) s-=r[j]*w[j]; return s;});
   const exact=w=>{ const l=loss(w).sort((a,b)=>a-b), i=Math.min(T-1,Math.floor(alpha*T)); let s=0; for(let t=i;t<T;t++) s+=l[t]; return s/(T-i) - kappa*mu.reduce((a,m,j)=>a+m*w[j],0); };
   let w=proj(w0), bw=w.slice(), bf=exact(w);
+  { const S0=w0.reduce((a,b)=>a+b,0); for(let j=0;j<N;j++){ const v=proj(w0.map((_,i)=>i===j?S0:0)), f=exact(v); if(f<bf){bf=f; bw=v;} } w=bw.slice(); }
   const l0=loss(w); const m0=l0.reduce((a,b)=>a+b,0)/T; const sc=Math.max(Math.sqrt(l0.reduce((a,b)=>a+(b-m0)**2,0)/T),1e-6);
   let zp;
   for(const st of [0.3,0.1,0.03,0.01,0.003]){
@@ -515,6 +516,8 @@ function solveCDaR(X,alpha,kappa,sc_){const T=X.length,mu=meanV(X),it=Math.round
   let G2=0;for(const r of Y)for(const x of r)G2+=x*x;
   let w=Array(N).fill(1/N);const sc=Math.max(...ddOf(w).dd,1e-4);let z=ddOf(w).dd.slice().sort((a,b)=>a-b)[Math.min(Mm-1,Math.floor(alpha*Mm))];
   let bw=w.slice(),bf=obj(w);
+  for(let j=0;j<N;j++){const v=Array(N).fill(0);v[j]=1;const f=obj(v);if(f<bf){bf=f;bw=v}}
+  w=bw.slice();z=ddOf(w).dd.slice().sort((a,b)=>a-b)[Math.min(Mm-1,Math.floor(alpha*Mm))];
   for(const st of [0.3,0.1,0.03,0.01]){const sm=st*sc,L=(k/(4*sm))*(4*G2+Mm)+1e-12;let yw=w.slice(),yz=z,t=1;
     for(let i=0;i<it;i++){const {dd,pk}=ddOf(yw),gw=Array(N).fill(0);let gz=1;
       for(let r=0;r<Mm;r++){const x=(dd[r]-yz)/sm,sg=x>35?1:x<-35?0:1/(1+Math.exp(-x));if(sg<1e-12)continue;gz-=k*sg;const a=Y[pk[r]],b=Y[r];for(let j=0;j<N;j++)gw[j]+=k*sg*(a[j]-b[j])}
@@ -533,8 +536,9 @@ const W={
  mpt:(mu,C,p)=>{const L=p.lam*C.reduce((s,r,i)=>s+r[i],0);let w=Array(N).fill(1/N);for(let k=0;k<4000;k++){const g=mv(C,w);w=projSimplex(w.map((x,i)=>x+(mu[i]-p.lam*g[i])/L),1)}return w},
  kelly:(mu,C,p)=>{const ex=mu.map(x=>x-p.rf),L=C.reduce((s,r,i)=>s+r[i],0)/p.c;let w=Array(N).fill(0);
    for(let k=0;k<5000;k++){const g=mv(C,w);let v=w.map((x,i)=>Math.max(0,x+(ex[i]-g[i]/p.c)/L));if(v.reduce((a,b)=>a+b)>p.cap)v=projSimplex(v,p.cap);w=v}return w},
- cvar:(mu,C,p,X)=>solveCVaR(X,p.cvA,p.cvK,p.it),
- cdar:(mu,C,p,X)=>solveCDaR(X,p.cdA,p.cdK,p.it),
+ /* κ 乘在「年化」預期報酬上（日平均 × 250），才與日 CVaR、整段回撤同一量級 */
+ cvar:(mu,C,p,X)=>solveCVaR(X,p.cvA,p.cvK*250,p.it),
+ cdar:(mu,C,p,X)=>solveCDaR(X,p.cdA,p.cdK*250,p.it),
  hrp:(mu,C,p)=>hrp(C,p.link,p.bis).w};
 
 function hrp(C,link,mode){
