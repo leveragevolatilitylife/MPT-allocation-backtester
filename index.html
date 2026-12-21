@@ -357,7 +357,7 @@
       <div class="mark">MULTI-STRATEGY ALLOCATION LAB</div>
       <h1>量化資產配置<br>回測平台</h1>
       <p>上傳策略日報酬 Excel，設定滾動優化參數，執行含過擬合檢驗與蒙地卡羅壓力測試的完整回測。</p>
-      <a class="guide-link" href="allocation_methods.html" target="_blank" rel="noopener">配置方法互動教學 →<small>等權重、凱利、MPT、IVW、ERC、HRP 逐步拆解</small></a>
+      <a class="guide-link" href="allocation_methods.html" target="_blank" rel="noopener">配置方法互動教學 →<small>等權重、凱利、MPT、IVW、ERC、CVaR、CDaR、HRP 逐步拆解</small></a>
       <div class="notice"><b>僅供研究與教育用途，不構成投資建議。</b>所有結果皆為歷史回測，不代表未來績效，且未計入交易成本、滑價與稅負；投資決策與風險請自行負責。</div>
     </div>
 
@@ -1351,42 +1351,60 @@ function hrpWeights(win, linkage){
 }
 
 /* ---------- 最小 CVaR（Rockafellar–Uryasev；平滑化 + FISTA）---------- */
+/* ---------- 共用：平滑化 CVaR 的內層門檻與步長 ----------
+   對固定權重，平滑後的最佳門檻 z 滿足 Σ sigmoid((lₜ−z)/s) = (1−α)·M，以二分法求出；
+   外層只對權重做 FISTA，步長用 k/(4s)·λmax(GᵀG)（G 為情境矩陣）。 */
+function cvSmoothZ(l, s, cnt, z0){
+  let lo, hi;
+  if(z0!==undefined){ lo=z0-8*s; hi=z0+8*s; }
+  else { lo=Math.min(...l)-40*s; hi=Math.max(...l)+40*s; }
+  for(let it=0; it<(z0!==undefined?24:50); it++){
+    const z=(lo+hi)/2; let c=0;
+    for(const v of l){ const x=(v-z)/s; c+= x>35?1 : x<-35?0 : 1/(1+Math.exp(-x)); }
+    if(c>cnt) lo=z; else hi=z;
+  }
+  return (lo+hi)/2;
+}
+function gramMaxEig(G){
+  const N=G[0].length, A=Array.from({length:N},()=>new Array(N).fill(0));
+  for(const r of G) for(let i=0;i<N;i++){ if(!r[i]) continue; for(let j=0;j<N;j++) A[i][j]+=r[i]*r[j]; }
+  let v=new Array(N).fill(1/Math.sqrt(N)), lam=0;
+  for(let it=0; it<100; it++){
+    const Av=A.map(row=>row.reduce((s,x,j)=>s+x*v[j],0));
+    const nrm=Math.sqrt(Av.reduce((s,x)=>s+x*x,0))||1; lam=nrm; v=Av.map(x=>x/nrm);
+  }
+  return lam;
+}
+/* 最小化 CVaRα(損失) − κ·μ′w；proj 為可行集投影。 */
+function solveCVaRCore(X, alpha, kappa, proj, w0, iters){
+  const T=X.length, N=X[0].length, k=1/((1-alpha)*T), cnt=(1-alpha)*T;
+  const mu=new Array(N).fill(0); for(const r of X) for(let j=0;j<N;j++) mu[j]+=r[j]/T;
+  const lmax=gramMaxEig(X);
+  const loss=w=>X.map(r=>{let s=0; for(let j=0;j<N;j++) s-=r[j]*w[j]; return s;});
+  const exact=w=>{ const l=loss(w).sort((a,b)=>a-b), i=Math.min(T-1,Math.floor(alpha*T)); let s=0; for(let t=i;t<T;t++) s+=l[t]; return s/(T-i) - kappa*mu.reduce((a,m,j)=>a+m*w[j],0); };
+  let w=proj(w0), bw=w.slice(), bf=exact(w);
+  const l0=loss(w); const m0=l0.reduce((a,b)=>a+b,0)/T; const sc=Math.max(Math.sqrt(l0.reduce((a,b)=>a+(b-m0)**2,0)/T),1e-6);
+  let zp;
+  for(const st of [0.3,0.1,0.03,0.01,0.003]){
+    const s=st*sc, L=k/(4*s)*lmax+1e-12;
+    let y=w.slice(), t=1; zp=undefined;
+    for(let it=0; it<iters; it++){
+      const l=loss(y), z=cvSmoothZ(l,s,cnt,zp), g=mu.map(m=>-kappa*m); zp=z;
+      for(let r=0;r<T;r++){ const x=(l[r]-z)/s; const sg=x>35?1:x<-35?0:1/(1+Math.exp(-x)); if(sg<1e-12) continue; const row=X[r]; for(let j=0;j<N;j++) g[j]-=k*sg*row[j]; }
+      const wN=proj(y.map((x,j)=>x-g[j]/L));
+      const tN=(1+Math.sqrt(1+4*t*t))/2, m=(t-1)/tN;
+      y=proj(wN.map((x,j)=>x+m*(x-w[j]))); w=wN; t=tN;
+      if(it%10===9){ const f=exact(w); if(f<bf){bf=f; bw=w.slice();} }
+    }
+    const f=exact(w); if(f<bf){bf=f; bw=w.slice();} w=bw.slice();
+  }
+  return bw;
+}
 function solveCVaR(win, lb, ub, S, alpha, kappa){
-  const T=win.length, N=lb.length;
+  const N=lb.length;
   const sumLb=lb.reduce((a,b)=>a+b,0), sumUb=ub.reduce((a,b)=>a+b,0);
   if(sumLb > S+1e-6 || sumUb < S-1e-6) return null;
-  const mu=meanVec(win);
-  const k=1/((1-alpha)*T);
-  let F2=0; for(let t=0;t<T;t++) for(let j=0;j<N;j++) F2+=win[t][j]*win[t][j];
-  const eq=new Array(N).fill(1/N);
-  const pr=win.map(r=>r.reduce((s,x,j)=>s+x*eq[j],0));
-  const sc=Math.max(std(pr), 1e-6);
-  let w=projectSumBox(new Array(N).fill(S/N), lb, ub, S);
-  const losses=w=>win.map(r=>-r.reduce((s,x,j)=>s+x*w[j],0));
-  const sorted=losses(w).sort((a,b)=>a-b);
-  let z=sorted[Math.min(T-1, Math.floor(alpha*T))];
-  for(const stage of [0.3,0.1,0.03,0.01]){
-    const s=stage*sc;
-    const L=(k/(4*s))*(F2+T) + 1e-12;
-    let yw=w.slice(), yz=z, t=1;
-    for(let it=0; it<600; it++){
-      const gw=new Array(N).fill(0); let gz=1;
-      for(let r=0;r<T;r++){
-        let pw=0; const row=win[r]; for(let j=0;j<N;j++) pw+=row[j]*yw[j];
-        const x=(-pw-yz)/s;
-        const sg=x>35? 1 : x<-35? 0 : 1/(1+Math.exp(-x));
-        gz-=k*sg;
-        const f=-k*sg; for(let j=0;j<N;j++) gw[j]+=f*row[j];
-      }
-      for(let j=0;j<N;j++) gw[j]-=kappa*mu[j];
-      const wNew=projectSumBox(yw.map((x,j)=>x-gw[j]/L), lb, ub, S);
-      const zNew=yz-gz/L;
-      const tNew=(1+Math.sqrt(1+4*t*t))/2, m=(t-1)/tNew;
-      yw=wNew.map((x,j)=>x+m*(x-w[j])); yz=zNew+m*(zNew-z);
-      w=wNew; z=zNew; t=tNew;
-    }
-  }
-  return w;
+  return solveCVaRCore(win, alpha, kappa, v=>projectSumBox(v, lb, ub, S), new Array(N).fill(S/N), 60);
 }
 
 /* ---------- 最小 CDaR（Chekhlov–Uryasev–Zabarankin 2005）----------
