@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>量化資產配置方法互動教學</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0a0e14;--panel:#10161d;--panel2:#131b23;--border:#202932;--soft:#171e26;--ink:#e7edf3;--ink2:#8a97a6;--ink3:#55626f;--heading:#c9a688;--accent:#c9805f;--blue:#6f9bd1;--mono:'JetBrains Mono',ui-monospace,monospace}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);background-image:radial-gradient(900px 500px at 0% 0%,rgba(201,128,95,.07),transparent 60%),radial-gradient(700px 400px at 100% 0%,rgba(52,211,153,.04),transparent 60%);background-repeat:no-repeat;color:var(--ink);font:16px/1.65 'Noto Sans TC',system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+h1,h2,h3{color:var(--heading);line-height:1.2;margin:0}
+h2{font-size:clamp(24px,3.4vw,32px);font-weight:900;margin:0 0 10px}
+h3{font-size:18px;font-weight:700;margin:22px 0 8px}
+p{margin:0 0 12px}
+.mono,code,.eyebrow,.tag{font-family:var(--mono)}
+code{background:var(--soft);border:1px solid var(--border);border-radius:3px;padding:1px 5px;font-size:.88em;overflow-wrap:anywhere}
+.eyebrow{font-size:13px;color:var(--accent);margin-bottom:8px}
+.sub{color:var(--ink2);font-size:15px}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:20px}
+section{padding:44px 0;border-top:1px solid var(--soft)}
+button,select,input{font:inherit;color:var(--ink)}
+button{font-family:var(--mono);font-size:13px;background:var(--panel2);border:1px solid var(--border);border-radius:5px;padding:9px 14px;min-height:40px;cursor:pointer}
+button:hover{border-color:var(--accent);color:var(--accent)}
+button.on{border-color:var(--accent);background:rgba(201,128,95,.14);color:var(--accent)}
+select,input[type=number]{background:var(--panel2);border:1px solid var(--border);border-radius:5px;padding:8px 10px;font-size:16px;min-height:40px}
+input[type=range]{accent-color:var(--accent);width:100%}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--soft);text-align:right;white-space:nowrap}
+th{color:var(--ink3);font-weight:500;font-family:var(--mono);font-size:12px}
+td:first-child,th:first-child{text-align:left}
+.formula{font-family:var(--mono);background:var(--soft);border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:4px;padding:10px 14px;margin:10px 0 14px;font-size:14px;overflow-x:auto;white-space:nowrap}
+.pc{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin-top:10px}
+.pc div{background:var(--soft);border-radius:5px;padding:10px 14px;font-size:14px}
+.pc b{display:block;font-family:var(--mono);font-size:12px;margin-bottom:4px}
+.pc ul{margin:0;padding-left:18px}
+.note{font-size:13px;color:var(--ink3)}
+@media(max-width:700px){.pc{grid-template-columns:minmax(0,1fr)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<script data-goatcounter="https://leveragevolatilitylife.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+</head>
+<body>
+
+<style>
+header{border-bottom:1px solid var(--soft)}
+header .wrap{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:14px;padding-bottom:14px}
+.brand{display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:14px;font-weight:700}
+.av{width:34px;height:34px;border-radius:50%;object-fit:cover;border:1px solid var(--accent);box-shadow:0 0 0 3px rgba(201,128,95,.18);display:grid;place-items:center;font-size:13px;color:var(--accent);background:var(--panel)}
+.handle{font-family:var(--mono);font-size:13px;color:var(--ink2);text-decoration:none}
+.handle:hover{color:var(--accent)}
+nav.toc{position:sticky;top:0;z-index:5;background:rgba(10,14,20,.92);backdrop-filter:blur(6px);border-bottom:1px solid var(--soft)}
+nav.toc .wrap{display:flex;gap:6px;overflow-x:auto;padding-top:8px;padding-bottom:8px}
+nav.toc a{flex:none;font-family:var(--mono);font-size:12.5px;color:var(--ink2);text-decoration:none;padding:6px 10px;border:1px solid var(--border);border-radius:4px}
+nav.toc a:hover{color:var(--accent);border-color:var(--accent)}
+nav.toc a.hrp{color:var(--accent);border-color:rgba(201,128,95,.5)}
+@media(max-width:560px){.brand .nm{display:none}}
+@media(max-width:380px){.handle{display:none}}
+</style>
+<header><div class="wrap">
+  <a class="brand" href="https://leveragevolatilitylife.github.io/" style="color:inherit;text-decoration:none"><img class="av" src="https://leveragevolatilitylife.github.io/avatar.jpg" alt="" onerror="this.outerHTML='<div class=&quot;av&quot;>Y</div>'"><span class="nm">Yung's Journey to FIRE</span></a>
+  <a class="handle" href="https://www.instagram.com/leverage_volatility_life/">@leverage_volatility_life</a>
+</div></header>
+<nav class="toc" aria-label="章節"><div class="wrap">
+  <a class="hrp" href="index.html">← 回測平台</a><a href="#compare">六法比較</a><a href="#assets">示範資產</a><a href="#ew">等權重</a><a href="#ivw">IVW</a><a href="#erc">ERC</a><a href="#mpt">MPT</a><a href="#kelly">凱利</a><a class="hrp" href="#hrp">HRP 深入</a><a href="#noise">估計誤差實驗</a><a href="#choose">怎麼選</a>
+</div></nav>
+
+<style>
+.hero{padding:40px 0 34px}
+.hero h1{font-size:clamp(30px,5vw,48px);font-weight:900;margin-bottom:6px}
+.hero .en{font-family:'Space Grotesk',sans-serif;font-weight:600;color:var(--ink2);font-size:.42em;display:block;margin-top:8px;letter-spacing:.02em}
+.hero .lead{max-width:760px;color:var(--ink2);font-size:16.5px;margin:14px 0 22px}
+.wrow{display:grid;grid-template-columns:150px minmax(0,1fr) 140px;gap:12px;align-items:center;padding:9px 0;border-bottom:1px solid var(--soft)}
+.wrow .nm{font-weight:700;font-size:14.5px}
+.wrow .nm small{display:block;font-family:var(--mono);font-weight:400;color:var(--ink3);font-size:11px}
+.bar{display:flex;height:30px;border-radius:4px;overflow:hidden;background:var(--soft)}
+.bar span{display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:11px;color:#10161d;font-weight:600;overflow:hidden;white-space:nowrap;transition:flex-basis .35s}
+.wrow .kpi{font-family:var(--mono);font-size:12px;color:var(--ink2);text-align:right;line-height:1.45}
+.wrow.hl{background:linear-gradient(90deg,rgba(201,128,95,.10),transparent)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin:14px 0 4px;font-family:var(--mono);font-size:12px;color:var(--ink2)}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+@media(max-width:640px){.wrow{grid-template-columns:minmax(0,1fr) 96px}.wrow .bar{grid-column:1/-1;grid-row:2}}
+</style>
+<div class="wrap hero" id="compare">
+  <div class="eyebrow">ASSET ALLOCATION · INTERACTIVE · <a href="index.html" style="color:var(--accent)">量化資產配置回測平台</a> 的方法教學</div>
+  <h1>六種量化資產配置方法<span class="en">Equal Weight · Kelly · MPT · IVW · ERC · HRP</span></h1>
+  <p class="lead">回測平台裡的配置方法，在這裡用一組示範資產拆開來看。同一組資產，交給六種方法會配出完全不同的組合。下面的權重會跟著你在「示範資產」調整的報酬、波動與相關性即時重算。前五種方法是基礎，最後一節深入拆解量化圈偏愛的 <b style="color:var(--accent)">HRP 層級風險平價</b>。</p>
+  <div class="card">
+    <div id="cmpRows"></div>
+    <div class="legend" id="legend"></div>
+    <p class="note" style="margin:8px 0 0">凱利的長條顯示組成比例，總曝險另外標示（大於 1 倍代表需要融資）。右欄為預期年化報酬、波動與 Sharpe。所有數字皆以下方示範假設計算，不是預測。</p>
+  </div>
+</div>
+
+<style>
+.astable td input[type=number]{width:84px;font-size:16px;text-align:right;padding:6px 8px;min-height:38px}
+.astable td:nth-child(1){display:flex;align-items:center;gap:8px}
+.dot{width:10px;height:10px;border-radius:2px;flex:none}
+.ctrl{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:end;margin:16px 0}
+.ctrl label{display:block;font-family:var(--mono);font-size:12px;color:var(--ink3);margin-bottom:4px}
+.two{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:18px}
+@media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}}
+.hm{display:grid;gap:2px;font-family:var(--mono);font-size:11px}
+.hm div{aspect-ratio:1;display:grid;place-items:center;border-radius:2px;color:#0a0e14;font-weight:600}
+.hm .lab{background:none;color:var(--ink2);font-weight:400;aspect-ratio:auto;padding:2px}
+</style>
+<section id="assets"><div class="wrap">
+  <div class="eyebrow">STEP 0 · INPUTS</div>
+  <h2>示範資產與假設</h2>
+  <p class="sub">六種資產刻意分成三群：台股（0050 與兩倍槓桿 00631L 幾乎完全相關）、美股，以及債券與黃金。這種「群內高度相關、群間低相關」的結構，正是 HRP 想處理的情境。數字是教學用的年化假設，可以直接修改。</p>
+  <div class="two">
+    <div class="card scroll">
+      <table class="astable"><thead><tr><th>資產</th><th>預期報酬 μ (%)</th><th>波動 σ (%)</th></tr></thead><tbody id="asBody"></tbody></table>
+      <div class="ctrl">
+        <div><label for="scen">相關性情境</label><select id="scen"><option value="normal">平常：股債低相關</option><option value="crisis">危機：股票齊跌、股債同向</option></select></div>
+        <div><label for="rf">無風險利率 (%)</label><input type="number" id="rf" value="1.5" step="0.1" style="width:90px"></div>
+        <div><button id="resetA">重設假設</button></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="mono" style="font-size:12px;color:var(--ink3);margin-bottom:8px">相關係數矩陣 ρ（陶土＝正相關、藍＝負相關）</div>
+      <div class="hm" id="rhoMap"></div>
+    </div>
+  </div>
+</div></section>
+
+<style>
+.mgrid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:18px;align-items:start}
+@media(max-width:900px){.mgrid{grid-template-columns:minmax(0,1fr)}}
+.wl{font-family:var(--mono);font-size:12.5px}
+.wl .r{display:grid;grid-template-columns:70px minmax(0,1fr) 52px;gap:8px;align-items:center;margin:5px 0}
+.wl .t{height:14px;background:var(--soft);border-radius:3px;overflow:hidden}
+.wl .t i{display:block;height:100%;transition:width .35s}
+.wl .v{text-align:right;color:var(--ink2)}
+.wl h4{margin:12px 0 4px;font-size:12px;color:var(--ink3);font-weight:500}
+.sl{margin:10px 0}
+.sl label{display:flex;justify-content:space-between;font-family:var(--mono);font-size:12.5px;color:var(--ink2)}
+</style>
+<section id="ew"><div class="wrap mgrid">
+  <div>
+    <div class="eyebrow">METHOD 1 · EQUAL WEIGHT</div>
+    <h2>等權重（1/N）</h2>
+    <p>每個資產配一樣多，不需要估計任何東西。DeMiguel、Garlappi、Uppal（2009）拿 14 種最佳化模型和 1/N 比較，沒有一種能在樣本外穩定勝出：最佳化帶來的好處，被參數估計誤差吃掉了。</p>
+    <div class="formula">wᵢ = 1 / N</div>
+    <p>但「資金平均」不等於「風險平均」。右邊的風險貢獻會告訴你：00631L 的波動是投資級債的四倍半，等權重組合的風險幾乎都來自股票，尤其是槓桿那一檔。</p>
+    <div class="pc"><div><b style="color:var(--accent)">優點</b><ul><li>沒有估計誤差、最穩定</li><li>最難打敗的基準</li></ul></div><div><b style="color:var(--ink2)">缺點</b><ul><li>忽略波動差異，風險集中</li><li>重複的資產（0050／00631L）等於被加倍配置</li></ul></div></div>
+  </div>
+  <div class="card wl" id="wl_ew"></div>
+</div></section>
+
+<section id="ivw"><div class="wrap mgrid">
+  <div>
+    <div class="eyebrow">METHOD 2 · INVERSE VARIANCE</div>
+    <h2>反變異數加權（IVW）</h2>
+    <p>波動越小配越多，權重與變異數成反比。如果資產之間完全不相關，這就是最小變異組合。它只看每個資產自己的波動，完全忽略相關性。</p>
+    <div class="formula">wᵢ = (1/σᵢ²) / Σⱼ (1/σⱼ²)</div>
+    <p>它也是 HRP 在每個群組內部使用的分配規則。另一個常見變體是反波動率加權（1/σ），比較不那麼極端。</p>
+    <div class="pc"><div><b style="color:var(--accent)">優點</b><ul><li>只需估計波動，比報酬好估</li><li>計算簡單、權重穩定</li></ul></div><div><b style="color:var(--ink2)">缺點</b><ul><li>忽略相關性：兩檔高度相關的低波動資產會被重複加碼</li><li>低波動資產容易吃掉大半權重</li></ul></div></div>
+  </div>
+  <div class="card wl" id="wl_ivw"></div>
+</div></section>
+
+<section id="erc"><div class="wrap mgrid">
+  <div>
+    <div class="eyebrow">METHOD 3 · EQUAL RISK CONTRIBUTION</div>
+    <h2>等風險貢獻（ERC／風險平價）</h2>
+    <p>要求每個資產對組合總風險的貢獻一樣大。資產 i 的風險貢獻是它的權重乘上它對組合波動的邊際影響，所有貢獻加起來剛好等於組合變異數。</p>
+    <div class="formula">RCᵢ = wᵢ·(Σw)ᵢ ，  目標 RCᵢ = σₚ² / N  對所有 i</div>
+    <p>和 IVW 不同，ERC 會考慮相關性：一檔資產跟其他資產越相關，它的邊際風險越高，就會被配得越少。代價是要用迭代數值求解（本頁用 Spinu 型的不動點迭代）。橋水的「全天候」就是這個概念的代表。</p>
+    <div class="pc"><div><b style="color:var(--accent)">優點</b><ul><li>風險真正分散</li><li>不需要預期報酬</li></ul></div><div><b style="color:var(--ink2)">缺點</b><ul><li>低波動資產權重高，常需要槓桿才能達到目標報酬</li><li>仍要用到完整共變異數矩陣</li></ul></div></div>
+  </div>
+  <div class="card wl" id="wl_erc"></div>
+</div></section>
+
+<section id="mpt"><div class="wrap mgrid">
+  <div>
+    <div class="eyebrow">METHOD 4 · MEAN-VARIANCE</div>
+    <h2>均值–變異數最佳化（MPT）</h2>
+    <p>Markowitz（1952）的經典：在報酬與風險之間取捨。λ 是風險厭惡係數，λ 越大越接近最小變異組合，越小越追逐高報酬資產。本頁限制不放空、權重總和 100%。</p>
+    <div class="formula">max  μᵀw − (λ/2)·wᵀΣw   s.t.  Σwᵢ = 1, wᵢ ≥ 0</div>
+    <div class="sl"><label for="lam"><span>風險厭惡 λ</span><span id="lamV"></span></label><input type="range" id="lam" min="0.5" max="20" step="0.5" value="4"></div>
+    <p>它是唯一同時利用報酬與相關性的方法，理論最完整。問題在於最佳化需要反轉共變異數矩陣，會把 μ 和 Σ 的估計誤差放大。Michaud（1989）稱之為「誤差最大化器」：權重常集中在少數剛好被高估的資產，往下「估計誤差實驗」可以親眼看到。</p>
+    <div class="pc"><div><b style="color:var(--accent)">優點</b><ul><li>理論完整，有效率前緣</li><li>能表達報酬觀點</li></ul></div><div><b style="color:var(--ink2)">缺點</b><ul><li>對 μ 極度敏感</li><li>權重集中、換手高</li></ul></div></div>
+  </div>
+  <div class="card wl" id="wl_mpt"></div>
+</div></section>
+
+<section id="kelly"><div class="wrap mgrid">
+  <div>
+    <div class="eyebrow">METHOD 5 · KELLY</div>
+    <h2>凱利準則（分數凱利）</h2>
+    <p>Kelly（1956）的目標是讓長期對數財富成長最快。多資產的全凱利曝險是 f* = Σ⁻¹(μ − r)，在理想假設下它就落在 MPT 的資本配置線上：MPT 決定「配什麼」，凱利決定「配多少」。</p>
+    <div class="formula">max  (μ − r)ᵀw − wᵀΣw / (2c)   s.t.  wᵢ ≥ 0, Σwᵢ ≤ 槓桿上限</div>
+    <div class="sl"><label for="kc"><span>凱利比例 c（1 = 全凱利）</span><span id="kcV"></span></label><input type="range" id="kc" min="0.1" max="1.5" step="0.05" value="0.5"></div>
+    <div class="sl"><label for="kl"><span>總槓桿上限</span><span id="klV"></span></label><input type="range" id="kl" min="0.5" max="4" step="0.1" value="2"></div>
+    <p>全凱利的成長最快但波動極大，μ 只要高估一點，最佳槓桿就會大幅放大。實務多用半凱利：保留約 75% 的成長率，波動只剩一半。沒用滿 100% 的部分是現金，超過的部分是融資。</p>
+    <div class="pc"><div><b style="color:var(--accent)">優點</b><ul><li>直接回答「該押多少」</li><li>長期成長率最大</li></ul></div><div><b style="color:var(--ink2)">缺點</b><ul><li>對 μ 最敏感，常要求高槓桿</li><li>回撤深，全凱利實務上很難承受</li></ul></div></div>
+  </div>
+  <div class="card wl" id="wl_kelly"></div>
+</div></section>
+
+<style>
+#hrp{background:linear-gradient(180deg,rgba(201,128,95,.05),transparent 400px)}
+.steps{display:flex;gap:6px;flex-wrap:wrap;margin:18px 0}
+.stepbox{margin-top:16px}
+.stepbox h3{display:flex;gap:10px;align-items:baseline}
+.stepbox h3 .n{font-family:var(--mono);font-size:13px;color:var(--accent)}
+#dendro{width:100%;height:300px;display:block}
+.bis{font-family:var(--mono);font-size:13px}
+.bis .row{border:1px solid var(--border);border-radius:5px;padding:10px 12px;margin:8px 0;background:var(--panel);transition:border-color .3s,opacity .3s}
+.bis .row.cur{border-color:var(--accent);background:var(--panel2)}
+.bis .row.future{opacity:.35}
+.bis .grp{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.chip{padding:2px 8px;border-radius:3px;color:#10161d;font-weight:600;font-size:12px}
+.bis .vs{color:var(--ink3)}
+.bis .calc{color:var(--ink2);margin-top:6px;font-size:12.5px;overflow-wrap:anywhere}
+.bis .ind{display:inline-block;width:calc(var(--d)*14px)}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:5px;overflow:hidden}
+.seg button{border:0;border-radius:0;min-height:38px}
+</style>
+<section id="hrp"><div class="wrap">
+  <div class="eyebrow">METHOD 6 · HIERARCHICAL RISK PARITY · 深入</div>
+  <h2>層級風險平價（HRP）</h2>
+  <p class="sub" style="max-width:820px">López de Prado（2016）在〈Building Diversified Portfolios that Outperform Out of Sample〉提出 HRP。核心想法：<b style="color:var(--ink)">不反轉共變異數矩陣、不估預期報酬</b>，而是先用相關性把資產「分家族」，再由上往下，依各家族的風險大小分配資金。這樣既考慮了相關性（IVW 做不到），又避開了矩陣反轉放大誤差的問題（MPT 與 ERC 的弱點）。</p>
+
+  <div class="two" style="margin-top:18px">
+    <div class="card">
+      <p style="margin:0 0 8px"><b>為什麼不反轉矩陣很重要？</b></p>
+      <p class="sub" style="margin:0">資產彼此越相關，共變異數矩陣越接近奇異，條件數（最大與最小特徵值之比）越大。反轉後，輸入的微小誤差會被放大成權重的劇烈擺動。目前示範資產的條件數：</p>
+      <p class="mono" style="font-size:26px;color:var(--accent);margin:10px 0 2px" id="condN"></p>
+      <p class="note" style="margin:0">0050 與 00631L 相關 0.99，是條件數高的主因。把兩者相關性想成「兩個幾乎相同的方程式」，解出來的答案對誤差非常敏感。</p>
+    </div>
+    <div class="card">
+      <p style="margin:0 0 8px"><b>HRP 的四個步驟</b></p>
+      <ol style="margin:0;padding-left:20px;color:var(--ink2);font-size:15px">
+        <li><b style="color:var(--ink)">相關性 → 距離</b>：越相關，距離越近</li>
+        <li><b style="color:var(--ink)">樹狀分群</b>：最近的先合併，長出一棵樹</li>
+        <li><b style="color:var(--ink)">準對角化</b>：依樹的順序重排矩陣，相似的排在一起</li>
+        <li><b style="color:var(--ink)">遞迴二分</b>：一路對半切，變異數小的那半拿較多</li>
+      </ol>
+    </div>
+  </div>
+
+  <div class="stepbox">
+    <h3><span class="n">STEP 1</span>相關性轉成距離</h3>
+    <p>相關係數不是距離（它可以是負的，也不滿足三角不等式），所以先轉換。ρ = 1 時距離 0，ρ = −1 時距離 1：</p>
+    <div class="formula">dᵢⱼ = √( (1 − ρᵢⱼ) / 2 )</div>
+    <p>López de Prado 再多做一步：把每個資產看成一個向量（它到所有資產的距離），計算兩個向量之間的歐氏距離。這樣兩個資產「跟整個市場的關係」越像，距離就越近，比只看兩兩相關更穩健。</p>
+    <div class="formula">d̃ᵢⱼ = √( Σₖ (dₖᵢ − dₖⱼ)² )</div>
+    <div class="two">
+      <div class="card"><div class="mono" style="font-size:12px;color:var(--ink3);margin-bottom:8px">距離 d（越淺越近）</div><div class="hm" id="dMap"></div></div>
+      <div class="card"><div class="mono" style="font-size:12px;color:var(--ink3);margin-bottom:8px">距離的距離 d̃（分群用這個）</div><div class="hm" id="dtMap"></div></div>
+    </div>
+  </div>
+
+  <div class="stepbox">
+    <h3><span class="n">STEP 2</span>樹狀分群（階層式聚類）</h3>
+    <p>每次找出 d̃ 最近的兩個資產或群組合併，重複到只剩一群。「群組之間的距離」怎麼算，取決於連結方式：single 取兩群最近的一對（原論文），complete 取最遠的一對，average 取平均。樹枝的高度就是合併時的距離。</p>
+    <div class="ctrl" style="margin:8px 0"><div><label>連結方式</label><div class="seg" id="linkSeg"><button data-v="single" class="on">single</button><button data-v="complete">complete</button><button data-v="average">average</button></div></div></div>
+    <div class="card"><svg id="dendro" role="img" aria-label="HRP 樹狀圖"></svg></div>
+    <p class="note" id="mergeLog" style="margin-top:8px"></p>
+  </div>
+
+  <div class="stepbox">
+    <h3><span class="n">STEP 3</span>準對角化</h3>
+    <p>依樹的葉子順序（樹狀圖由左到右）重排共變異數矩陣的列與欄。數字一個都沒變，只是換順序：相似的資產排在一起後，大的共變異數集中在對角線附近，矩陣看起來變成一塊一塊的。下一步的「對半切」就是沿著這個順序切。</p>
+    <div class="ctrl" style="margin:8px 0"><div class="seg" id="ordSeg"><button data-v="orig">原始順序</button><button data-v="quasi" class="on">分群排序</button></div></div>
+    <div class="card" style="max-width:520px"><div class="mono" style="font-size:12px;color:var(--ink3);margin-bottom:8px">共變異數矩陣 Σ（以相關係數上色、數字為年化共變異數 ×100）</div><div class="hm" id="covMap"></div></div>
+  </div>
+
+  <div class="stepbox">
+    <h3><span class="n">STEP 4</span>遞迴二分</h3>
+    <p>所有資產先給權重 1。把排序好的清單切成左右兩半，各自用「群內反變異數權重」算出群組變異數 V，再用變異數的反比分配：</p>
+    <div class="formula">α = 1 − V左 / (V左 + V右)   →   左半權重 × α，右半權重 × (1 − α)</div>
+    <p>變異數較小的那半拿較多。對每一半重複，直到每個資產自成一組。原論文是沿清單「對半切」；另一種常見變體是沿樹的分支切，切點會落在真正的群組邊界。</p>
+    <div class="ctrl" style="margin:8px 0">
+      <div><label>切法</label><div class="seg" id="bisSeg"><button data-v="list" class="on">清單對半（原論文）</button><button data-v="tree">沿樹分支</button></div></div>
+      <div><label>&nbsp;</label><button id="bisPrev">← 上一步</button> <button id="bisNext">下一步 →</button> <button id="bisAll">全部顯示</button></div>
+    </div>
+    <div class="mgrid">
+      <div class="bis" id="bisList"></div>
+      <div class="card wl" id="wl_hrp"></div>
+    </div>
+  </div>
+
+  <div class="stepbox">
+    <h3><span class="n">對照</span>HRP 和 IVW、ERC 差在哪</h3>
+    <div class="card scroll"><table id="hrpCmp"></table></div>
+    <p class="note" style="margin-top:8px">IVW 把 0050 與 00631L 當成兩個獨立資產；HRP 先把它們歸成同一家族，家族整體只分到一份風險預算。ERC 則讓每個資產的風險貢獻相等。三者都不用預期報酬。</p>
+    <div class="pc" style="margin-top:14px"><div><b style="color:var(--accent)">HRP 的優點</b><ul><li>不反轉矩陣，矩陣接近奇異也能算</li><li>不估報酬，避開最大的誤差來源</li><li>權重穩定、換手低，樣本外波動常較低</li><li>結果可以畫成樹，容易解釋</li></ul></div><div><b style="color:var(--ink2)">HRP 的限制</b><ul><li>不看報酬，不保證報酬或 Sharpe 較高</li><li>結果受距離定義、連結方式、切法影響</li><li>原版沒有權重上下限或槓桿設定</li><li>資產少時接近 IVW；論文優勢多來自模擬，後續實證有好有壞</li></ul></div></div>
+  </div>
+</div></section>
+
+<style>
+.nz .r{display:grid;grid-template-columns:70px minmax(0,1fr) 92px;gap:8px;align-items:center;margin:4px 0;font-family:var(--mono);font-size:12px}
+.nz .t{position:relative;height:16px;background:var(--soft);border-radius:3px}
+.nz .t .band{position:absolute;top:3px;bottom:3px;border-radius:2px;opacity:.55}
+.nz .t .mid{position:absolute;top:0;bottom:0;width:2px;background:var(--ink)}
+.nz .t .true{position:absolute;top:-2px;bottom:-2px;width:0;border-left:2px dashed var(--accent)}
+.nzgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+@media(max-width:900px){.nzgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.nzgrid{grid-template-columns:minmax(0,1fr)}}
+.nzc h4{margin:0 0 6px;font-size:15px;display:flex;justify-content:space-between}
+.nzc h4 span{font-family:var(--mono);font-size:12px;color:var(--accent);font-weight:500}
+</style>
+<section id="noise"><div class="wrap">
+  <div class="eyebrow">EXPERIMENT · ESTIMATION ERROR</div>
+  <h2>估計誤差實驗：誰的權重最穩？</h2>
+  <p class="sub" style="max-width:820px">真實世界不知道真正的 μ 和 Σ，只能從過去 T 個交易日估計。這個實驗假設上面的數字是「真相」，從中模擬 T 天的日報酬，再用模擬資料估計報酬與共變異數，交給各方法，重複 200 次。色帶是權重的 5%–95% 範圍，白線是中位數，虛線是用真實參數算出的權重。色帶越寬，代表實盤時權重會隨資料亂跳。</p>
+  <div class="ctrl">
+    <div><label for="nzT">估計樣本長度 T</label><select id="nzT"><option value="250">250 日（約 1 年）</option><option value="750" selected>750 日（約 3 年）</option><option value="2500">2500 日（約 10 年）</option></select></div>
+    <div><label>&nbsp;</label><button id="nzRun" class="on">執行 200 次抽樣</button></div>
+  </div>
+  <div class="nzgrid" id="nzOut"><p class="note">按「執行」開始。</p></div>
+  <p class="note" style="margin-top:10px">標題右側的「平均換手」＝相鄰兩次抽樣權重差的一半加總，可以想成每次重新估計時需要換掉的部位比例。凱利以實際曝險計算。</p>
+</div></section>
+
+<section id="choose"><div class="wrap">
+  <div class="eyebrow">SUMMARY</div>
+  <h2>怎麼選</h2>
+  <div class="card scroll" style="margin:14px 0">
+    <table>
+      <thead><tr><th>方法</th><th>需要估計</th><th>考慮相關性</th><th>反轉矩陣</th><th>權重穩定度</th><th>適合</th></tr></thead>
+      <tbody>
+        <tr><td>等權重</td><td>無</td><td>否</td><td>否</td><td>最高</td><td>基準、資產風險相近時</td></tr>
+        <tr><td>IVW</td><td>σ</td><td>否</td><td>否</td><td>高</td><td>資產相關性低、只想控波動</td></tr>
+        <tr><td>ERC</td><td>Σ</td><td>是</td><td>否（迭代）</td><td>中高</td><td>風險預算、全天候型組合</td></tr>
+        <tr><td>HRP</td><td>Σ</td><td>是（分群）</td><td>否</td><td>高</td><td>資產多、有明顯家族結構</td></tr>
+        <tr><td>MPT</td><td>μ、Σ</td><td>是</td><td>是</td><td>低</td><td>有可靠報酬觀點、搭配上下限</td></tr>
+        <tr><td>凱利</td><td>μ、Σ</td><td>是</td><td>是</td><td>最低</td><td>決定總曝險，實務用分數凱利</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <ul style="color:var(--ink2);padding-left:20px;max-width:820px">
+    <li>先拿等權重當基準。動態方法若連 1/N 都贏不了，額外的複雜度就沒有價值。</li>
+    <li>報酬最難估，波動與相關性相對好估。不用 μ 的方法（IVW、ERC、HRP）通常樣本外比較穩。</li>
+    <li>資產少、結構簡單時，HRP 和 IVW 差不多；資產多、有重複曝險（例如 0050 與 00631L、多個台股 ETF）時，HRP 的分群才發揮作用。</li>
+    <li>方法之間的 Sharpe 差距常落在統計誤差內，比較時要看樣本外、看換手、看最差的那段期間。</li>
+  </ul>
+  <h3>參考文獻</h3>
+  <ul class="note" style="padding-left:20px">
+    <li>Markowitz, H. (1952). Portfolio Selection. <i>Journal of Finance</i>.</li>
+    <li>Kelly, J. L. (1956). A New Interpretation of Information Rate. <i>Bell System Technical Journal</i>.</li>
+    <li>Michaud, R. (1989). The Markowitz Optimization Enigma: Is "Optimized" Optimal? <i>Financial Analysts Journal</i>.</li>
+    <li>Maillard, S., Roncalli, T., Teïletche, J. (2010). The Properties of Equally Weighted Risk Contribution Portfolios. <i>Journal of Portfolio Management</i>.</li>
+    <li>DeMiguel, V., Garlappi, L., Uppal, R. (2009). Optimal Versus Naive Diversification. <i>Review of Financial Studies</i>.</li>
+    <li>López de Prado, M. (2016). Building Diversified Portfolios that Outperform Out of Sample. <i>Journal of Portfolio Management</i>.</li>
+  </ul>
+</div></section>
+
+<footer style="border-top:1px solid var(--soft);padding:24px 0 40px"><div class="wrap note">
+  本網站與所連結頁面之內容僅為個人資料整理與策略追蹤工具，不構成任何投資建議。頁面中的報酬、波動與相關係數皆為教學用假設。<br>
+  <a class="handle" href="index.html">← 回到量化資產配置回測平台</a> · <a class="handle" href="https://leveragevolatilitylife.github.io/">入口</a> · <a class="handle" href="https://www.threads.net/@leverage_volatility_life">Threads</a>
+</div></footer>
+
+<script>
+{
+const A0=[
+  {k:'0050',n:'台股 0050',mu:9,s:18,c:'#c9805f'},
+  {k:'00631L',n:'台股兩倍',mu:15,s:36,c:'#f0b08a'},
+  {k:'SPX',n:'美股 S&P500',mu:8,s:17,c:'#b57bb0'},
+  {k:'TLT',n:'美長債',mu:3.5,s:14,c:'#6f9bd1'},
+  {k:'LQD',n:'美投資級債',mu:4,s:8,c:'#a9c4e8'},
+  {k:'GLD',n:'黃金',mu:5,s:15,c:'#e0c062'}];
+const RHO={
+ normal:[[1,.99,.55,-.2,.15,.05],[.99,1,.55,-.2,.15,.05],[.55,.55,1,-.25,.2,.05],[-.2,-.2,-.25,1,.75,.3],[.15,.15,.2,.75,1,.25],[.05,.05,.05,.3,.25,1]],
+ crisis:[[1,.99,.8,.3,.45,.2],[.99,1,.8,.3,.45,.2],[.8,.8,1,.35,.5,.2],[.3,.3,.35,1,.8,.25],[.45,.45,.5,.8,1,.25],[.2,.2,.2,.25,.25,1]]};
+let A=A0.map(a=>({...a}));
+const N=A.length, $=id=>document.getElementById(id);
+const M=['ew','ivw','erc','mpt','kelly','hrp'];
+const MN={ew:'等權重',ivw:'IVW 反變異數',erc:'ERC 風險平價',mpt:'MPT 均值變異數',kelly:'凱利',hrp:'HRP 層級風險平價'};
+const ME={ew:'1/N',ivw:'1/σ²',erc:'Equal risk',mpt:'Mean-variance',kelly:'Kelly',hrp:'Hierarchical'};
+const S={link:'single',ord:'quasi',bis:'list',step:0};
+
+/* ---------- 線性代數 ---------- */
+const mv=(m,v)=>m.map(r=>r.reduce((s,x,j)=>s+x*v[j],0));
+const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0);
+const quad=(m,w)=>dot(w,mv(m,w));
+function covOf(sig,rho){return sig.map((a,i)=>sig.map((b,j)=>a*b*rho[i][j]))}
+function projSimplex(v,z){const u=[...v].sort((a,b)=>b-a);let c=0,t=0;for(let i=0;i<u.length;i++){c+=u[i];const tt=(c-z)/(i+1);if(u[i]-tt>0)t=tt}return v.map(x=>Math.max(0,x-t))}
+function eigMinMax(m){ // Jacobi 特徵值
+  const n=m.length,a=m.map(r=>r.slice());
+  for(let sw=0;sw<60;sw++){let off=0;for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)off+=a[i][j]**2;if(off<1e-18)break;
+    for(let p=0;p<n;p++)for(let q=p+1;q<n;q++){if(Math.abs(a[p][q])<1e-15)continue;const th=(a[q][q]-a[p][p])/(2*a[p][q]);const t=Math.sign(th||1)/(Math.abs(th)+Math.sqrt(th*th+1));const c=1/Math.sqrt(t*t+1),s=t*c;
+      for(let k=0;k<n;k++){const akp=a[k][p],akq=a[k][q];a[k][p]=c*akp-s*akq;a[k][q]=s*akp+c*akq}
+      for(let k=0;k<n;k++){const apk=a[p][k],aqk=a[q][k];a[p][k]=c*apk-s*aqk;a[q][k]=s*apk+c*aqk}}}
+  const e=a.map((r,i)=>r[i]);return [Math.min(...e),Math.max(...e)]}
+
+/* ---------- 六種方法 ---------- */
+const W={
+ ew:()=>Array(N).fill(1/N),
+ ivw:(mu,C)=>{const v=C.map((r,i)=>1/Math.max(r[i],1e-12)),t=v.reduce((a,b)=>a+b);return v.map(x=>x/t)},
+ erc:(mu,C)=>{let w=W.ivw(mu,C);for(let k=0;k<3000;k++){const m=mv(C,w);w=w.map((x,i)=>Math.sqrt(x/Math.max(m[i],1e-14)));const t=w.reduce((a,b)=>a+b);w=w.map(x=>x/t)}return w},
+ mpt:(mu,C,p)=>{const L=p.lam*C.reduce((s,r,i)=>s+r[i],0);let w=Array(N).fill(1/N);for(let k=0;k<4000;k++){const g=mv(C,w);w=projSimplex(w.map((x,i)=>x+(mu[i]-p.lam*g[i])/L),1)}return w},
+ kelly:(mu,C,p)=>{const ex=mu.map(x=>x-p.rf),L=C.reduce((s,r,i)=>s+r[i],0)/p.c;let w=Array(N).fill(0);
+   for(let k=0;k<5000;k++){const g=mv(C,w);let v=w.map((x,i)=>Math.max(0,x+(ex[i]-g[i]/p.c)/L));if(v.reduce((a,b)=>a+b)>p.cap)v=projSimplex(v,p.cap);w=v}return w},
+ hrp:(mu,C,p)=>hrp(C,p.link,p.bis).w};
+
+function hrp(C,link,mode){
+  const sd=C.map((r,i)=>Math.sqrt(r[i])),rho=C.map((r,i)=>r.map((x,j)=>x/(sd[i]*sd[j])));
+  const d=rho.map(r=>r.map(x=>Math.sqrt(Math.max(0,(1-x)/2))));
+  const dt=d.map((_,i)=>d.map((_,j)=>Math.sqrt(d.reduce((s,r)=>s+(r[i]-r[j])**2,0))));
+  // 階層式分群
+  let cl=d.map((_,i)=>({id:i,m:[i],h:0}));const merges=[];let nid=N;
+  const cd=(a,b)=>{const v=[];for(const i of a.m)for(const j of b.m)v.push(dt[i][j]);return link==='single'?Math.min(...v):link==='complete'?Math.max(...v):v.reduce((x,y)=>x+y)/v.length};
+  while(cl.length>1){let bi=0,bj=1,bd=1e9;for(let i=0;i<cl.length;i++)for(let j=i+1;j<cl.length;j++){const x=cd(cl[i],cl[j]);if(x<bd-1e-12){bd=x;bi=i;bj=j}}
+    const nn={id:nid++,m:[...cl[bi].m,...cl[bj].m],h:bd,L:cl[bi],R:cl[bj]};merges.push(nn);cl=cl.filter((_,k)=>k!==bi&&k!==bj);cl.push(nn)}
+  const root=cl[0];const order=[];(function walk(n){if(n.L){walk(n.L);walk(n.R)}else order.push(n.id)})(root);
+  // 遞迴二分
+  const cvar=items=>{const sub=items.map(i=>items.map(j=>C[i][j]));const iv=sub.map((r,k)=>1/r[k]),t=iv.reduce((a,b)=>a+b),w=iv.map(x=>x/t);return quad(sub,w)};
+  const w=Array(N).fill(1),steps=[];
+  const split=(items,node,depth)=>{if(items.length<2)return;
+    let L,R,nl,nr;
+    if(mode==='tree'&&node&&node.L){nl=node.L;nr=node.R;L=order.filter(i=>nl.m.includes(i));R=order.filter(i=>nr.m.includes(i))}
+    else{const h=Math.floor(items.length/2);L=items.slice(0,h);R=items.slice(h)}
+    const vL=cvar(L),vR=cvar(R),a=1-vL/(vL+vR);
+    const before=items.map(i=>w[i]);L.forEach(i=>w[i]*=a);R.forEach(i=>w[i]*=1-a);
+    steps.push({L,R,vL,vR,a,depth,wAfter:w.slice()});
+    const find=(n,set)=>{if(!n)return null;if(n.m.length===set.length&&set.every(i=>n.m.includes(i)))return n;return find(n.L,set)||find(n.R,set)};
+    split(L,mode==='tree'?nl:null,depth+1);split(R,mode==='tree'?nr:null,depth+1)};
+  split(order,root,0);
+  return {w,rho,d,dt,merges,root,order,steps}}
+
+/* ---------- 狀態與計算 ---------- */
+let R={};
+function params(){return {lam:+$('lam').value,c:+$('kc').value,cap:+$('kl').value,rf:(+$('rf').value||0)/100,link:S.link,bis:S.bis}}
+function compute(){
+  const mu=A.map(a=>a.mu/100),sig=A.map(a=>a.s/100),rho=RHO[$('scen').value],C=covOf(sig,rho),p=params();
+  const out={};for(const m of M)out[m]=W[m](mu,C,p);
+  R={mu,sig,rho,C,p,w:out,h:hrp(C,p.link,p.bis)}}
+const pct=(x,d=1)=>(x*100).toFixed(d)+'%';
+function stats(w){const {mu,C,p}=R,g=w.reduce((a,b)=>a+b,0),r=dot(w,mu)+(1-g)*p.rf-Math.max(0,g-1)*0,v=Math.sqrt(quad(C,w)),m=mv(C,w),rc=w.map((x,i)=>x*m[i]/Math.max(v*v,1e-14)),wn=w.map(x=>x/g);
+  return {g,r,v,sh:(r-p.rf)/v,rc,en:1/wn.reduce((s,x)=>s+x*x,0)}}
+
+/* ---------- 繪製 ---------- */
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function drawCompare(){
+  $('cmpRows').innerHTML=M.map(m=>{const w=R.w[m],st=stats(w),g=st.g;
+    return `<div class="wrow${m==='hrp'?' hl':''}"><div class="nm">${MN[m]}<small>${ME[m]}${m==='kelly'?' · 曝險 '+g.toFixed(2)+'×':''}</small></div>
+    <div class="bar">${w.map((x,i)=>`<span style="flex-basis:${x/g*100}%;background:${A[i].c}" title="${esc(A[i].n)} ${pct(x)}">${x/g>.07?pct(x,0):''}</span>`).join('')}</div>
+    <div class="kpi">μ ${pct(st.r)} · σ ${pct(st.v)}<br>Sharpe ${st.sh.toFixed(2)}</div></div>`}).join('');
+  $('legend').innerHTML=A.map(a=>`<span><i style="background:${a.c}"></i>${esc(a.n)}</span>`).join('')}
+function wlist(id,w,extra=''){const st=stats(w),mx=Math.max(...w,...st.rc,.01);
+  $(id).innerHTML=`<h4>權重${extra}</h4>`+A.map((a,i)=>`<div class="r"><span>${a.k}</span><div class="t"><i style="width:${w[i]/Math.max(mx,1)*100}%;background:${a.c}"></i></div><span class="v">${pct(w[i])}</span></div>`).join('')+
+  `<h4>風險貢獻（占組合變異數）</h4>`+A.map((a,i)=>`<div class="r"><span>${a.k}</span><div class="t"><i style="width:${Math.max(0,st.rc[i])*100}%;background:${a.c};opacity:.75"></i></div><span class="v">${pct(st.rc[i])}</span></div>`).join('')+
+  `<h4>組合</h4><div style="color:var(--ink2);line-height:1.7">預期報酬 ${pct(st.r)} · 波動 ${pct(st.v)} · Sharpe ${st.sh.toFixed(2)}<br>有效資產數 ${st.en.toFixed(2)}${st.g>1.001||st.g<.999?` · 總曝險 ${st.g.toFixed(2)}×（${st.g>1?'融資 '+pct(st.g-1,0):'現金 '+pct(1-st.g,0)}）`:''}</div>`}
+function heat(id,mat,order,fmt,colorFn){order=order||[...Array(N).keys()];
+  $(id).style.gridTemplateColumns=`52px repeat(${N},minmax(0,1fr))`;
+  let h='<div class="lab"></div>'+order.map(i=>`<div class="lab">${A[i].k}</div>`).join('');
+  for(const i of order){h+=`<div class="lab" style="text-align:right">${A[i].k}</div>`;for(const j of order){const [bg,fg]=colorFn(i,j);h+=`<div style="background:${bg};color:${fg}">${fmt(mat[i][j],i,j)}</div>`}}
+  $(id).innerHTML=h}
+const mix=(a,b,t)=>{const p=x=>[1,3,5].map(k=>parseInt(x.slice(k,k+2),16)),A_=p(a),B_=p(b);return '#'+A_.map((v,i)=>Math.round(v+(B_[i]-v)*t).toString(16).padStart(2,'0')).join('')};
+const rhoCol=x=>{const t=Math.min(1,Math.abs(x));const bg=x>=0?mix('#171e26','#c9805f',t):mix('#171e26','#6f9bd1',t);return [bg,t>.45?'#0a0e14':'#e7edf3']};
+const seqCol=(x,mx)=>{const t=1-Math.min(1,x/mx);return [mix('#171e26','#c9a688',t),t>.5?'#0a0e14':'#e7edf3']};
+function drawAssets(){
+  heat('rhoMap',R.rho,null,x=>x.toFixed(2),(i,j)=>rhoCol(R.rho[i][j]));
+  $('asBody').innerHTML=A.map((a,i)=>`<tr><td><span class="dot" style="background:${a.c}"></span><span><b>${a.k}</b> <span style="color:var(--ink3);font-size:12px">${esc(a.n)}</span></span></td>
+  <td><input type="number" id="mu${i}" step="0.5" value="${a.mu}" aria-label="${esc(a.n)} 預期報酬"></td><td><input type="number" id="sg${i}" step="0.5" min="0.5" value="${a.s}" aria-label="${esc(a.n)} 波動"></td></tr>`).join('');
+  A.forEach((a,i)=>{$('mu'+i).addEventListener('input',e=>{const v=parseFloat(e.target.value);if(isFinite(v)){a.mu=v;update(false)}});$('sg'+i).addEventListener('input',e=>{const v=parseFloat(e.target.value);if(isFinite(v)&&v>0){a.s=v;update(false)}})})}
+function drawHRP(){
+  const h=R.h,[lo,hi]=eigMinMax(R.C);$('condN').textContent=(hi/lo).toFixed(0)+'×';
+  const dmx=Math.max(...h.d.flat()),tmx=Math.max(...h.dt.flat());
+  heat('dMap',h.d,null,x=>x.toFixed(2),(i,j)=>seqCol(h.d[i][j],dmx));
+  heat('dtMap',h.dt,null,x=>x.toFixed(2),(i,j)=>seqCol(h.dt[i][j],tmx));
+  heat('covMap',R.C,S.ord==='quasi'?h.order:null,(x)=>(x*100).toFixed(1),(i,j)=>rhoCol(R.rho[i][j]));
+  $('mergeLog').textContent='合併順序：'+h.merges.map((m,k)=>`${k+1}. {${m.L.m.map(i=>A[i].k).join(',')}} ＋ {${m.R.m.map(i=>A[i].k).join(',')}}（距離 ${m.h.toFixed(3)}）`).join('　');
+  drawDendro();drawBis();
+  const t=['ivw','erc','hrp'];const st=t.map(m=>stats(R.w[m]));
+  $('hrpCmp').innerHTML=`<thead><tr><th>資產</th>${t.map(m=>`<th>${MN[m]}</th>`).join('')}</tr></thead><tbody>`+
+   A.map((a,i)=>`<tr><td><span class="dot" style="background:${a.c};display:inline-block;margin-right:6px"></span>${a.k}</td>${t.map(m=>`<td class="mono">${pct(R.w[m][i])}</td>`).join('')}</tr>`).join('')+
+   `<tr><td>台股家族合計</td>${t.map(m=>`<td class="mono">${pct(R.w[m][0]+R.w[m][1])}</td>`).join('')}</tr>`+
+   `<tr><td>組合波動</td>${st.map(s=>`<td class="mono">${pct(s.v)}</td>`).join('')}</tr>`+
+   `<tr><td>最大單一風險貢獻</td>${st.map(s=>`<td class="mono">${pct(Math.max(...s.rc))}</td>`).join('')}</tr>`+
+   `<tr><td>有效資產數</td>${st.map(s=>`<td class="mono">${s.en.toFixed(2)}</td>`).join('')}</tr></tbody>`}
+const dsvg=$('dendro');
+function drawDendro(){const h=R.h,W_=dsvg.clientWidth||600,H=300,pl=44,pr=16,pt=16,pb=46,mx=h.root.h||1;
+  const x={},y=v=>pt+(H-pt-pb)*(1-v/mx*.95);h.order.forEach((i,k)=>x[i]=pl+(W_-pl-pr)*(k+.5)/N);
+  const pos=n=>n.L?{x:(pos(n.L).x+pos(n.R).x)/2,y:y(n.h)}:{x:x[n.id],y:y(0)};
+  let s='';const ticks=4;for(let k=0;k<=ticks;k++){const v=mx*k/ticks,yy=y(v);s+=`<line x1="${pl}" x2="${W_-pr}" y1="${yy}" y2="${yy}" stroke="#171e26"/><text x="${pl-6}" y="${yy+4}" fill="#55626f" font-size="11" text-anchor="end" font-family="JetBrains Mono">${v.toFixed(2)}</text>`}
+  const memo=new Map();const P=n=>{if(!memo.has(n))memo.set(n,pos(n));return memo.get(n)};
+  (function walk(n){if(!n.L)return;const a=P(n.L),b=P(n.R),c=P(n);const col=n===h.root?'#8a97a6':'#c9805f';
+    s+=`<path d="M${a.x},${a.y}V${c.y}H${b.x}V${b.y}" fill="none" stroke="${col}" stroke-width="2"/>`;walk(n.L);walk(n.R)})(h.root);
+  h.order.forEach(i=>{s+=`<circle cx="${x[i]}" cy="${y(0)}" r="5" fill="${A[i].c}"/><text x="${x[i]}" y="${H-pb+22}" fill="#e7edf3" font-size="12" text-anchor="middle" font-family="JetBrains Mono">${A[i].k}</text>`});
+  s+=`<text x="${pl}" y="${H-6}" fill="#55626f" font-size="11" font-family="JetBrains Mono">縱軸：合併距離 d̃</text>`;
+  dsvg.setAttribute('viewBox',`0 0 ${W_} ${H}`);dsvg.innerHTML=s}
+const dro=new ResizeObserver(()=>{if(R.h)drawDendro()});dro.observe(dsvg);
+function drawBis(){const st=R.h.steps,n=st.length;if(S.step>n)S.step=n;
+  const chip=i=>`<span class="chip" style="background:${A[i].c}">${A[i].k}</span>`;
+  $('bisList').innerHTML=`<div class="row${S.step===0?' cur':''}"><div class="grp">起點：依分群順序排列，每個權重 = 1</div><div class="grp" style="margin-top:6px">${R.h.order.map(chip).join('')}</div></div>`+
+   st.map((s,k)=>`<div class="row${k+1===S.step?' cur':k+1>S.step?' future':''}"><div class="grp"><span class="ind" style="--d:${s.depth}"></span><span class="mono" style="color:var(--ink3)">第 ${k+1} 刀</span> ${s.L.map(chip).join('')}<span class="vs">｜</span>${s.R.map(chip).join('')}</div>
+   <div class="calc">V左 ${(s.vL*1e4).toFixed(1)}、V右 ${(s.vR*1e4).toFixed(1)}（×10⁻⁴）→ α = 1 − ${(s.vL*1e4).toFixed(1)}/(${(s.vL*1e4).toFixed(1)}+${(s.vR*1e4).toFixed(1)}) = <b style="color:var(--accent)">${s.a.toFixed(3)}</b>：左半 ×${s.a.toFixed(3)}、右半 ×${(1-s.a).toFixed(3)}</div></div>`).join('');
+  const w=S.step===0?Array(N).fill(1):st[S.step-1].wAfter;
+  wlist('wl_hrp',S.step>=n?R.w.hrp:w.map(x=>x/w.reduce((a,b)=>a+b)),S.step>=n?'（最終）':S.step===0?'（起點，暫時正規化）':`（第 ${S.step} 刀後，暫時正規化）`);
+  $('bisNext').disabled=S.step>=n;$('bisPrev').disabled=S.step<=0}
+
+function update(rebuildAssets){compute();drawCompare();if(rebuildAssets)drawAssets();else heat('rhoMap',R.rho,null,x=>x.toFixed(2),(i,j)=>rhoCol(R.rho[i][j]));
+  wlist('wl_ew',R.w.ew);wlist('wl_ivw',R.w.ivw);wlist('wl_erc',R.w.erc);wlist('wl_mpt',R.w.mpt);wlist('wl_kelly',R.w.kelly);
+  $('lamV').textContent=$('lam').value;$('kcV').textContent=(+$('kc').value).toFixed(2);$('klV').textContent=(+$('kl').value).toFixed(1)+'×';
+  drawHRP()}
+
+/* ---------- 估計誤差實驗 ---------- */
+function rng(seed){let s=seed>>>0;return ()=>{s=(s+0x6D2B79F5)>>>0;let t=s;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296}}
+function chol(C){const L=C.map(r=>r.map(()=>0));for(let i=0;i<N;i++)for(let j=0;j<=i;j++){let s=C[i][j];for(let k=0;k<j;k++)s-=L[i][k]*L[j][k];L[i][j]=i===j?Math.sqrt(Math.max(s,1e-14)):s/L[j][j]}return L}
+function runNoise(){const T=+$('nzT').value,K=200,td=250,mu=R.mu,C=R.C,L=chol(C.map(r=>r.map(x=>x/td))),md=mu.map(x=>x/td),r=rng(20261221),p=R.p;
+  const gs=()=>{let u=0,v=0;while(u===0)u=r();v=r();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)};
+  const res={};M.forEach(m=>res[m]=[]);
+  for(let k=0;k<K;k++){const sm=Array(N).fill(0),X=[];for(let t=0;t<T;t++){const z=Array.from({length:N},gs),x=md.map((m,i)=>m+L[i].reduce((s,l,j)=>s+l*z[j],0));X.push(x);x.forEach((v,i)=>sm[i]+=v)}
+    const mh=sm.map(s=>s/T),Ch=mh.map((_,i)=>mh.map((_,j)=>{let s=0;for(const x of X)s+=(x[i]-mh[i])*(x[j]-mh[j]);return s/(T-1)*td})),muA=mh.map(x=>x*td);
+    for(const m of M)res[m].push(W[m](muA,Ch,p))}
+  const q=(a,f)=>{const s=[...a].sort((x,y)=>x-y);return s[Math.min(s.length-1,Math.floor(f*s.length))]};
+  $('nzOut').innerHTML=M.map(m=>{const ws=res[m],mx=Math.max(1,...ws.flat());let to=0;for(let k=1;k<K;k++)to+=ws[k].reduce((s,x,i)=>s+Math.abs(x-ws[k-1][i]),0)/2;to/=K-1;
+    return `<div class="card nzc nz"><h4>${MN[m]}<span>平均換手 ${pct(to,0)}</span></h4>`+A.map((a,i)=>{const col=ws.map(w=>w[i]),lo=q(col,.05),hi=q(col,.95),md_=q(col,.5),tv=R.w[m][i];
+      return `<div class="r"><span>${a.k}</span><div class="t"><div class="band" style="left:${lo/mx*100}%;width:${Math.max(.6,(hi-lo)/mx*100)}%;background:${a.c}"></div><div class="mid" style="left:${md_/mx*100}%"></div><div class="true" style="left:${tv/mx*100}%"></div></div><span style="text-align:right;color:var(--ink2)">${pct(lo,0)}–${pct(hi,0)}</span></div>`}).join('')+'</div>'}).join('')}
+
+/* ---------- 事件 ---------- */
+['lam','kc','kl'].forEach(id=>$(id).addEventListener('input',()=>update(false)));
+$('rf').addEventListener('input',()=>update(false));
+$('scen').addEventListener('change',()=>update(false));
+$('resetA').addEventListener('click',()=>{A=A0.map(a=>({...a}));update(true)});
+const seg=(id,key)=>$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S[key]=b.dataset.v;[...$(id).children].forEach(x=>x.classList.toggle('on',x===b));if(key!=='ord')S.step=R.h?R.h.steps.length:0;update(false)});
+seg('linkSeg','link');seg('ordSeg','ord');seg('bisSeg','bis');
+$('bisNext').addEventListener('click',()=>{S.step++;drawBis()});
+$('bisPrev').addEventListener('click',()=>{S.step=Math.max(0,S.step-1);drawBis()});
+$('bisAll').addEventListener('click',()=>{S.step=R.h.steps.length;drawBis()});
+$('nzRun').addEventListener('click',()=>{$('nzRun').textContent='計算中…';setTimeout(()=>{runNoise();$('nzRun').textContent='重新執行 200 次抽樣'},20)});
+compute();S.step=0;update(true);
+}
+</script>
+</body>
+</html>

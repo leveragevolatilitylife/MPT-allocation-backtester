@@ -329,6 +329,9 @@
     input,select{font-size:16px;} /* 避免 iOS 聚焦時自動放大 */
   }
 
+  .guide-link{display:block;margin:12px 0;padding:10px 12px;border:1px solid var(--border);border-radius:6px;color:var(--accent);text-decoration:none;font-size:13px;font-weight:600}
+  .guide-link small{display:block;color:var(--text-faint);font-weight:400;font-size:11.5px;margin-top:2px}
+  .guide-link:hover{border-color:var(--accent)}
 </style>
 <script data-goatcounter="https://leveragevolatilitylife.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
@@ -354,6 +357,7 @@
       <div class="mark">MULTI-STRATEGY ALLOCATION LAB</div>
       <h1>量化資產配置<br>回測平台</h1>
       <p>上傳策略日報酬 Excel，設定滾動優化參數，執行含過擬合檢驗與蒙地卡羅壓力測試的完整回測。</p>
+      <a class="guide-link" href="allocation_methods.html" target="_blank" rel="noopener">配置方法互動教學 →<small>等權重、凱利、MPT、IVW、ERC、HRP 逐步拆解</small></a>
       <div class="notice"><b>僅供研究與教育用途，不構成投資建議。</b>所有結果皆為歷史回測，不代表未來績效，且未計入交易成本、滑價與稅負；投資決策與風險請自行負責。</div>
     </div>
 
@@ -661,6 +665,7 @@
         <details open>
           <summary>配置方法介紹（03 配置方法）</summary>
           <div class="g-body">
+            <p>想用圖像和互動方式理解這些方法（特別是 HRP 的分群與遞迴二分），請看 <a href="allocation_methods.html" target="_blank" rel="noopener">配置方法互動教學</a>：調整示範資產的報酬、波動與相關性，六種方法的權重與風險貢獻會即時重算。</p>
             <p>七種方法共用同一套滾動回測引擎：在每個再平衡日（年／半年／季／月的第一個交易日），用過去「回顧視窗」內的日報酬重新計算目標權重；兩次再平衡之間，權重隨各策略報酬自然漂移。差別只在<b>每次再平衡時怎麼決定權重</b>，以及各方法需要估計哪些統計量。</p>
             <table>
               <tr><th>方法</th><th>需要估計</th><th>核心目標</th><th>主要風險</th></tr>
@@ -996,6 +1001,7 @@
 <footer class="site-footer">
   <div class="sf-links">
     <a href="https://leveragevolatilitylife.github.io/">入口</a>
+    <a href="allocation_methods.html">配置方法互動教學</a>
     <a href="https://leveragevolatilitylife.github.io/TWN-Investment-Notes/">投資筆記</a>
     <a href="https://leveragevolatilitylife.github.io/TWN-Stocks-Rotation-Strategy/">波動率輪換策略儀表板</a>
     <a href="https://leveragevolatilitylife.github.io/TWN-rotation-strategy-backtester/">輪動策略回測工作台</a>
