@@ -76,11 +76,11 @@ strategies:
   - id: spy_13
     title: "Buy & hold SPY 1.3x"
     source: {type: scale, base: spy, k: 1.3, cost: 0.0000992063492063492}
-    note: 1.3 × SPY − 2.5%/252；SPY 欄 2026-11-09 前的舊資料同樣沿用
+    note: 1.3 × SPY − 2.5%/252
   - id: tail
     title: "Strategic \nTail Risk Strategy"
     source: {type: tail}
-    note: Barometer 模型只涵蓋 2025-05 之後，更早沿用舊值
+    note: Barometer 模型（VTS 訊號回測）只涵蓋 2025-05-23 之後，更早沿用舊值
   - id: tail_13
     title: "Strategic \nTail Risk Strategy x1.3"
     source: {type: scale, base: tail, k: 1.3, cost: 0.0000992063492063492}
@@ -107,8 +107,7 @@ strategies:
     note: 2017-10-03 前為隨機抽樣的舊值
   - id: spy
     title: "Buy & hold SPY"
-    source: {type: spy, since: 2026-11-09}
-    note: 2026-11-09 前為舊資料（報酬四捨五入到 0.01%，2026-06-25～29 與 stock-data-collection 不一致），之後取自 stock-data-collection
+    source: {type: spy}
   - id: cash
     title: "Cash"
     source: {type: const, value: 0}
