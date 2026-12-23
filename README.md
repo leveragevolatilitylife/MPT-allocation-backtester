@@ -111,7 +111,9 @@ A: 可以，在同一個 Settings → Pages 頁面的 Custom domain 欄位設定
 | backtest-weekly-update `data` 分支 · Hybrid 檔 | Hybrid IV／III／II／Hybrid、VIX Rotation+BTD、60MA+BIAS、B&H 00631L／00635U |
 | backtest-weekly-update `data` 分支 · TWN VIX 檔 | 00631L/Cash、00713 系列、B&H 2546／2330／0050／00713（還原） |
 | volatility-thermometer-model `main` | Strategic Tail Risk（2025-05-23 起；更早沿用舊值） |
-| stock-data-collection `data` 分支 | SPY 收盤價（2026-11-09 起；更早為舊資料） |
+| stock-data-collection `data` 分支 | SPY 收盤價 |
+
+SPY 與 Strategic Tail Risk 是美股日報酬，資料檔用台股日曆：每個台股交易日放進「上一個台股交易日之後、到當天為止」所有美股交易日的複利報酬，台股休市而美股有開盤的報酬會併入下一個台股交易日（例如 2025-04-07 的 SPY 包含 4/3、4/4、4/7 三天，−10.6%）。
 | Leverage-B-H-Backtester `main`（公開） | `lev_preset` 欄位 |
 
 **還原欄的算法（2026-12-23 起）**：B&H 0050／2330／2546／00713 (還原) 與 00713 2x 兩欄（還原）用「股利再投入」總報酬：

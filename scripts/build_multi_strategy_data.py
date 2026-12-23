@@ -131,10 +131,12 @@ def load_prev(path):
 
 def main():
     ap = argparse.ArgumentParser()
-    for k in ('target', 'hybrid', 'twn', 'barometer', 'stock', 'output'):
+    for k in ('target', 'hybrid', 'twn', 'barometer', 'stock'):
         ap.add_argument('--' + k, required=True)
+    ap.add_argument('--output', default=None)
     ap.add_argument('--manifest', default='strategies.yml')
     ap.add_argument('--lev-exports', default=None)
+    ap.add_argument('--dates-out', default=None, help='只輸出資料檔日曆（不含 lev_preset 來源）後結束')
     ap.add_argument('--accept', default='', help='放行歷史變動的欄位 id（逗號分隔），或 all')
     ap.add_argument('--hold', default='', help='這些欄位 id 的既有日期一律沿用上一版（只補新日期），用來暫緩處理來源的歷史變動')
     ap.add_argument('--summary', default=None)
@@ -184,15 +186,13 @@ def main():
         elif t == 'lev_preset':
             assert a.lev_exports, f'{cid} 需要 --lev-exports'
             p = os.path.join(a.lev_exports, s['preset'] + '.csv')
-            name, v = read_preset_csv(p)
+            name, raw = read_preset_csv(p)
+            v = align_nav(raw, twcal)
             if re.sub(r'\s+', ' ', name).strip() != re.sub(r'\s+', ' ', byid[cid]['title']).strip():
                 raise SystemExit(f'{p} 的標題「{name}」和 strategies.yml 的 title 不同')
-            lastd[cid] = max(v); info[cid] = f"槓桿存股回測平台 presets/{s['preset']}.json"
-        elif t == 'tail':
-            v = dict(bar)
-            lastd[cid] = max(bar); info[cid] = 'Volatility Barometer 模型「VTS (Strategic Tail Risk)」第 40 欄；美股休市＝0'
-        elif t == 'spy':
-            v = dict(spy); lastd[cid] = us[-1]; info[cid] = 'stock-data-collection SPY 收盤價；美股休市＝0'
+            info[cid] = f"槓桿存股回測平台 presets/{s['preset']}.json（依台股日曆以淨值對齊）"
+        elif t in ('tail', 'spy'):
+            v = to_tw(bar if t == 'tail' else spy, twcal)
         elif t == 'scale':
             b = resolve(s['base'], stack + (cid,))
             v = {d: s['k'] * x - s.get('cost', 0.0) for d, x in b.items()}
@@ -207,17 +207,59 @@ def main():
         src[cid] = v
         return v
 
+    usdays = sorted(spy_close)
+
+    def to_tw(raw, cal):
+        """美股日報酬 → 台股日曆：每個台股交易日放進「上一個台股交易日之後、到當天為止」所有美股交易日的複利報酬，
+        台股休市而美股有開盤的日子不會漏掉；區間內沒有美股交易日＝0；有美股交易日但來源缺資料＝視為沒有資料。"""
+        import bisect
+        out, first = {}, min(raw)
+        for d0, d in zip(cal, cal[1:]):
+            if d0 < first: continue  # 來源開始之前（含開始當週）不算
+            days = usdays[bisect.bisect_right(usdays, d0):bisect.bisect_right(usdays, d)]
+            if all(u in raw for u in days):
+                g = 1.0
+                for u in days: g *= 1 + raw[u]
+                out[d] = g - 1
+        return out
+
+    def align_nav(raw, cal):
+        """平台日報酬（平台自己的日曆）→ 以淨值對齊到資料檔日曆：值＝淨值(≤當天最後一筆)／淨值(≤前一天最後一筆)−1"""
+        import bisect
+        ds = sorted(raw); nav, x = [], 1.0
+        for d in ds: x *= 1 + raw[d]; nav.append(x)
+        at = lambda d: nav[bisect.bisect_right(ds, d) - 1] if bisect.bisect_right(ds, d) else None
+        out = {}
+        for d0, d in zip(cal, cal[1:]):
+            if d0 < ds[0] or d > ds[-1]: continue
+            out[d] = at(d) / at(d0) - 1
+        return out
+
+    # 先取得各「原始來源」的最新日（美股兩類直接用來源最新日），決定日期，再把美股報酬對到台股日曆
     for c in cols:
-        resolve(c['id'])
-        v = src[c['id']]
-        print(f"  {c['id']:<22} {info[c['id']]} → {'—' if v is None else f'{len(v)} 列，最新 {max(v)}'}", flush=True)
+        t = c['source']['type']
+        if t == 'tail': lastd[c['id']] = max(bar); info[c['id']] = 'Volatility Barometer 模型「VTS (Strategic Tail Risk)」第 40 欄（美股日報酬依台股日曆複利合併）'
+        elif t == 'spy': lastd[c['id']] = usdays[-1]; info[c['id']] = 'stock-data-collection SPY 收盤價（美股日報酬依台股日曆複利合併）'
+        elif t in ('sheet', 'total_return'): resolve(c['id'])
+        elif t == 'lev_preset' and not a.dates_out:
+            name, raw = read_preset_csv(os.path.join(a.lev_exports, c['source']['preset'] + '.csv'))
+            lastd[c['id']] = max(raw)
 
     # ── 2) 日期 ──────────────────────────────────────────────────────
     cut = min(lastd.values())
     cal = src[man['calendar']]
     new = sorted(d for d in cal if last < d <= cut)
     dates = sorted(pdates | set(new), reverse=True)
+    twcal = sorted(dates)
+    if a.dates_out:  # 只輸出日曆（給槓桿存股回測平台延伸 Strategic Tail Risk 用），不產生資料檔
+        open(a.dates_out, 'w').write('\n'.join(d.isoformat() for d in twcal) + '\n')
+        print(f'已輸出 {len(twcal)} 個日期到 {a.dates_out}（最新 {twcal[-1]}）')
+        return 0
     print(f"各來源最新日最小值 {cut}（{min(lastd, key=lastd.get)}）→ 新增 {len(new)} 天" + (f'：{new[0]} ~ {new[-1]}' if new else ''), flush=True)
+    for c in cols:
+        resolve(c['id'])
+        v = src[c['id']]
+        print(f"  {c['id']:<22} {info[c['id']]} → {'—' if v is None else f'{len(v)} 列，最新 {max(v)}'}", flush=True)
 
     def value(cid, d, sheet):
         c = byid[cid]; s = c['source']; v = src[cid]

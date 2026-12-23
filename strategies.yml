@@ -18,9 +18,11 @@
 #   {type: sheet, file: hybrid|twn, sheet: 分頁名稱, col: 欄位索引(0 起算，A 欄＝0)}   回測試算表某一欄的日報酬
 #   {type: total_return, sheet: TWN VIX 檔的還原股價分頁, code: 代號}                  股利再投入總報酬（股價 B 欄＋股利 C 欄）
 #   {type: lev713, base: 欄位 id, mode: daily|none}                                   沿用「回測(00713還原股價)」分頁的 2x 公式，標的換成 base 欄
-#   {type: lev_preset, preset: 檔名}                                                   槓桿存股回測平台 exports/presets/<檔名>.json 重算的日報酬
-#   {type: tail}                                                                       Volatility Barometer 模型的 Strategic Tail Risk（美股休市＝0）
-#   {type: spy}                                                                        SPY 收盤價日報酬（美股休市＝0）
+#   {type: lev_preset, preset: 檔名}                                                   槓桿存股回測平台 exports/presets/<檔名>.json 重算的日報酬（以淨值對齊到本檔日曆）
+#   {type: tail}                                                                       Volatility Barometer 模型的 Strategic Tail Risk
+#   {type: spy}                                                                        SPY 收盤價日報酬
+#     （tail、spy：每個台股交易日放進「上一個台股交易日之後、到當天為止」所有美股交易日的複利報酬；
+#       台股休市、美股有開盤的報酬併入下一個台股交易日，不會漏掉；區間內沒有美股交易日＝0）
 #   {type: scale, base: 欄位 id, k: 倍數, cost: 每日成本}                               k × base − cost（例如 1.3x 槓桿近似）
 #   {type: const, value: 0}                                                            固定值（Cash）
 #

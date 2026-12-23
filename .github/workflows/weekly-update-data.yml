@@ -59,11 +59,18 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - run: pip install -q openpyxl pandas pyyaml
-      - name: 重算槓桿存股回測平台的序列（欄 10、17）
+      - name: 重算槓桿存股回測平台的序列（lev_preset 欄位）
         run: |
           set -e
           curl -fsSL -o src/fed_rates.json https://raw.githubusercontent.com/leveragevolatilitylife/TWN-rotation-strategy-backtester/main/src/data/fed_rates.json
-          python3 src/lev/scripts/build_data.py \
+          # 先取得資料檔日曆（含本週新日期），讓平台的 Strategic Tail Risk 延伸用同一份台股日曆
+          python3 scripts/build_multi_strategy_data.py --manifest strategies.yml --dates-out src/dates.txt \
+            --target multi_strategy_data.xlsx \
+            --hybrid src/bwu/00631L_00635U_MARSVRS_Hybrid.xlsx \
+            --twn "src/bwu/台股波動率輪換策略回測__TWN_Stocks_VIX_Strategy_.xlsx" \
+            --barometer src/vtm/model/Volatility_Barometer_model.xlsx \
+            --stock src/sdc/Stock_data_collection.xlsx
+          python3 src/lev/scripts/build_data.py --tw-calendar src/dates.txt \
             --stock src/sdc/Stock_data_collection.xlsx \
             --forex src/sdc/Forex_Historical_Data.xlsx \
             --mpt multi_strategy_data.xlsx \
