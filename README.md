@@ -96,6 +96,17 @@ A: 可以，在同一個 Settings → Pages 頁面的 Custom domain 欄位設定
 | backtest-weekly-update `data` 分支 · TWN VIX 檔 | 00631L/Cash、00713 系列、2546、B&H 2330 / 0050 / 00713 |
 | volatility-thermometer-model `main` | Strategic Tail Risk（×1.3 為 1.3×報酬 − 2.5%/252） |
 | stock-data-collection `data` 分支 | SPY 收盤價 → B&H SPY、SPY 1.3x |
+| Leverage-B-H-Backtester `main`（公開） | 欄 10「00713 2.00x 質押3.92% 區間190-210%」、欄 17「Strategic Tail Risk 1.50x CHF融資Pro 區間1.3-1.8x」：用該 repo 的引擎與 `exports/presets/*.json` 現場重算 |
+
+**還原欄的算法（2026-12-23 起）**：B&H 0050 / 2330 / 2546 / 00713 (還原)，以及 00713 2x Daily Rebalance(還原)、00713 2x Without Rebalance(還原) 改用
+「股利再投入」總報酬：r_t ＝（股價_t ＋ 現金股利_t）／股價_{t−1} − 1，股價與股利取自 TWN VIX 檔各還原股價分頁的 B、C 欄。
+該檔 D 欄「股價＋累積股利」的加法還原等於股利領現金不再投入，而且累積股利越多，每日漲跌被壓得越小，會低估後期的報酬與波動，不再使用。
+00713 2x 兩欄沿用來源分頁的槓桿與利率參數與公式（利率 ÷ 252 每交易日計息、無交易成本），只把標的報酬換成總報酬。
+2546 另依核對結果修正股價序列提前回溯股票股利造成的跳動（`FIX_2546`）、除息日用實際除息前價（`DIV_2546`），2026-08-10 的 0.12 股股票股利另計（`STOCK_2546`）；
+新的除權息要補在這三個表（槓桿存股回測平台的 `scripts/build_data.py` 有同一份表）。
+
+**增減欄位**：Strategies 分頁的欄位順序寫死在腳本的 `SRC`／`TR_SHEET`／`LEV713`／`EXT`／`BENCH`，欄位數不符時腳本會直接停止。
+要再加槓桿存股回測平台的序列：在該平台網頁「下載設定檔」，放進那個 repo 的 `exports/presets/`，並把欄位標題（= 設定檔的 `seriesName`）加到本檔 Strategies、更新 `EXT` 與欄位索引。
 
 - 各來源更新進度不同，新增日期取「各來源最新日的最小值」；晚到的來源只會讓當週少補幾天，下週自動補上。
 - 只在最上方插入新列，既有儲存格（含 T 欄 RANDBETWEEN 公式快取值）逐字不動。
@@ -104,7 +115,7 @@ A: 可以，在同一個 Settings → Pages 頁面的 Custom domain 欄位設定
   欄 14（Barometer）只改來源涵蓋的日期，欄 15 隨欄 14 重算。排程本身不會自動 rebuild。
 - 寫入前會拿目前檔案最近 10 列重算驗證各欄來源對照；對不上就中止、不 commit（workflow 顯示失敗）。
 - **一次性設定**：本 repo Settings → Secrets and variables → Actions 新增 `SOURCE_REPOS_TOKEN`（fine-grained PAT，
-  對上述 3 個 repo 授權 Contents: Read-only）。第一次建議用 Actions → weekly-update-data → Run workflow（dry_run=true）
+  對上述 3 個私有 repo 授權 Contents: Read-only）。第一次建議用 Actions → weekly-update-data → Run workflow（dry_run=true）
   檢查 artifact，確認沒問題再讓排程自動 commit。
 
 ---
