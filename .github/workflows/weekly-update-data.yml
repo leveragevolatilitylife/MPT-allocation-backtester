@@ -1,17 +1,24 @@
-# 每週更新 multi_strategy_data.xlsx（把來源都已有資料的新交易日補在最上方）
+# 每週依 strategies.yml 整份重新產生 multi_strategy_data.xlsx（scripts/build_multi_strategy_data.py）
+# 增減策略：改 strategies.yml 就好；舊日期的值被來源改到時會停止並列出差異，確認後用 accept 放行一次。
 # 來源（皆為私有 repo，需 secret SOURCE_REPOS_TOKEN：fine-grained PAT，對下列 3 個 repo 有 Contents: Read）
 #   backtest-weekly-update@data（週五 18:30 更新）、volatility-thermometer-model@main（週六 09:00 更新）、stock-data-collection@data（平日 14:00 更新）
 # 由 cron-job.org 每週六 12:00（台北）呼叫 workflow_dispatch API 觸發（inputs.dry_run 必須傳 "false" 才會 commit），
 # 等上面兩個週更 workflow 跑完；仍取各來源最新日的最小值，所以來源晚到只會少補幾天，下週再補上。
-# 欄 10、17 來自槓桿存股回測平台（Leverage-B-H-Backtester，公開 repo）：本 workflow 用同一份引擎與
-#   exports/presets/*.json 設定檔現場重算，再以 --extra 傳入（依 CSV 的 B 欄標題對應欄位）。
+# source.type: lev_preset 的欄位來自槓桿存股回測平台（Leverage-B-H-Backtester，公開 repo）：本 workflow 用同一份引擎與
+#   exports/presets/*.json 設定檔現場重算。
 name: weekly-update-data
 on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: 'true = 不 commit，只把結果當 artifact 供下載檢查'
+        description: 'true = 不 commit，只把結果與差異報告當 artifact 供下載檢查'
         default: 'true'
+      accept:
+        description: '放行歷史變動的欄位 id（逗號分隔；all＝全部）。只在確認來源正確後使用'
+        default: ''
+      hold:
+        description: '暫緩：這些欄位 id 的舊日期沿用上一版、只補新日期（逗號分隔）'
+        default: ''
 permissions:
   contents: write
 concurrency:
@@ -51,7 +58,7 @@ jobs:
           fetch-depth: 1
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
-      - run: pip install -q openpyxl pandas
+      - run: pip install -q openpyxl pandas pyyaml
       - name: 重算槓桿存股回測平台的序列（欄 10、17）
         run: |
           set -e
@@ -70,13 +77,16 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           DRY: ${{ inputs.dry_run }}
+          ACCEPT: ${{ inputs.accept }}
+          HOLD: ${{ inputs.hold }}
         run: |
           [ "$EVENT" = "workflow_dispatch" ] || DRY=false
           echo "dry=$DRY" >> $GITHUB_OUTPUT
           mkdir -p out
-          EXTRA=(); for f in src/lev/exports/*.csv; do EXTRA+=(--extra "$f"); done
           set +e
-          python3 scripts/update_multi_strategy_data.py "${EXTRA[@]}" \
+          python3 scripts/build_multi_strategy_data.py \
+            --manifest strategies.yml --lev-exports src/lev/exports \
+            --accept "$ACCEPT" --hold "$HOLD" --report out/report.md \
             --target multi_strategy_data.xlsx \
             --hybrid src/bwu/00631L_00635U_MARSVRS_Hybrid.xlsx \
             --twn "src/bwu/台股波動率輪換策略回測__TWN_Stocks_VIX_Strategy_.xlsx" \

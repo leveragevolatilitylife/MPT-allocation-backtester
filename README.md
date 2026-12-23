@@ -87,36 +87,50 @@ A: 可以，在同一個 Settings → Pages 頁面的 Custom domain 欄位設定
 
 ## 每週自動更新資料
 
-`.github/workflows/weekly-update-data.yml` 由 cron-job.org 每週六 12:00（台北）以 `workflow_dispatch` API 觸發（body：`{"ref":"main","inputs":{"dry_run":"false"}}`，token 需 Actions: Read and write），執行 `scripts/update_multi_strategy_data.py`，
-把 `multi_strategy_data.xlsx` 補到各來源「都已有資料」的最新交易日，驗證通過後直接 commit 到 `main`（Pages 隨之更新）。
+`multi_strategy_data.xlsx` 由 **`strategies.yml`（欄位清單）** 決定：每週 `.github/workflows/weekly-update-data.yml` 執行
+`scripts/build_multi_strategy_data.py`，依清單「整份重新產生」Strategies／Benchmarks 兩張表，再和上一版逐格比對後 commit 到 `main`（Pages 隨之更新）。
+由 cron-job.org 每週六 12:00（台北）以 `workflow_dispatch` API 觸發（body：`{"ref":"main","inputs":{"dry_run":"false"}}`，token 需 Actions: Read and write）。
+**不要再手動上傳或修改 Excel**，要改欄位請改 `strategies.yml`。
 
-| 來源 repo（私有） | 提供的欄位 |
+### 增減策略
+- **新增**：在 `strategies.yml` 的 `strategies` 加一筆（`id`、`title`、`source`），放在想要的位置；下次執行就會出現在資料檔。
+  來源沒有資料的日子（例如上市前）依 `fill` 補：`keep`＝沿用上一版（新欄位沒有上一版，等於 0）、`zero`＝0。
+- **剔除**：刪掉那一筆（Benchmarks 用到的話也從 `benchmarks` 拿掉）。
+- **槓桿存股類策略**：在[槓桿存股回測平台](https://leveragevolatilitylife.github.io/Leverage-B-H-Backtester/)調好參數 →「下載設定檔」→ 放進該 repo 的 `exports/presets/<檔名>.json`
+  → 在這裡加 `source: {type: lev_preset, preset: <檔名>}`，`title` 要等於設定檔的 `seriesName`。workflow 會用平台同一份引擎現場重算。
+- 來源類型與欄位說明寫在 `strategies.yml` 檔頭；資料檔另有「欄位說明」分頁列出每欄的來源與起始日。
+
+### 和上一版比對（閘門）
+- 舊日期的值被改到（差 > 1e-9）的欄位，預設**不輸出、workflow 失敗**，Summary 與 artifact 的 `report.md` 會列出欄位、格數、期間與最大差。
+- 確認來源才是對的：Run workflow 時在 `accept` 填欄位 id（逗號分隔）放行一次。
+- 暫時不想處理：在 `hold` 填欄位 id，舊日期沿用上一版、只補新日期（衍生欄跟著暫緩）。
+- 新增日期取「各來源最新日的最小值」；晚到的來源只會讓當週少補幾天，下週自動補上。
+
+| 來源 repo | 用途 |
 | --- | --- |
-| backtest-weekly-update `data` 分支 · Hybrid 檔 | Hybrid III / II / Hybrid、VIX Rotation+BTD、60MA+BIAS、B&H 00631L / 00635U |
-| backtest-weekly-update `data` 分支 · TWN VIX 檔 | 00631L/Cash、00713 系列、2546、B&H 2330 / 0050 / 00713 |
-| volatility-thermometer-model `main` | Strategic Tail Risk（×1.3 為 1.3×報酬 − 2.5%/252） |
-| stock-data-collection `data` 分支 | SPY 收盤價 → B&H SPY、SPY 1.3x |
-| Leverage-B-H-Backtester `main`（公開） | 欄 10「00713 2.00x 質押3.92% 區間190-210%」、欄 17「Strategic Tail Risk 1.50x CHF融資Pro 區間1.3-1.8x」：用該 repo 的引擎與 `exports/presets/*.json` 現場重算 |
+| backtest-weekly-update `data` 分支 · Hybrid 檔 | Hybrid IV／III／II／Hybrid、VIX Rotation+BTD、60MA+BIAS、B&H 00631L／00635U |
+| backtest-weekly-update `data` 分支 · TWN VIX 檔 | 00631L/Cash、00713 系列、B&H 2546／2330／0050／00713（還原） |
+| volatility-thermometer-model `main` | Strategic Tail Risk（2025-05-23 起；更早沿用舊值） |
+| stock-data-collection `data` 分支 | SPY 收盤價（2026-11-09 起；更早為舊資料） |
+| Leverage-B-H-Backtester `main`（公開） | `lev_preset` 欄位 |
 
-**還原欄的算法（2026-12-23 起）**：B&H 0050 / 2330 / 2546 / 00713 (還原)，以及 00713 2x Daily Rebalance(還原)、00713 2x Without Rebalance(還原) 改用
-「股利再投入」總報酬：r_t ＝（股價_t ＋ 現金股利_t）／股價_{t−1} − 1，股價與股利取自 TWN VIX 檔各還原股價分頁的 B、C 欄。
-該檔 D 欄「股價＋累積股利」的加法還原等於股利領現金不再投入，而且累積股利越多，每日漲跌被壓得越小，會低估後期的報酬與波動，不再使用。
-00713 2x 兩欄沿用來源分頁的槓桿與利率參數與公式（利率 ÷ 252 每交易日計息、無交易成本），只把標的報酬換成總報酬。
-2546 另依核對結果修正股價序列提前回溯股票股利造成的跳動（`FIX_2546`）、除息日用實際除息前價（`DIV_2546`），2026-08-10 的 0.12 股股票股利另計（`STOCK_2546`）；
-新的除權息要補在這三個表（槓桿存股回測平台的 `scripts/build_data.py` 有同一份表）。
+**還原欄的算法（2026-12-23 起）**：B&H 0050／2330／2546／00713 (還原) 與 00713 2x 兩欄（還原）用「股利再投入」總報酬：
+r_t ＝（股價_t ＋ 現金股利_t）／股價_{t−1} − 1，股價與股利取自 TWN VIX 檔各還原股價分頁的 B、C 欄（該檔 D 欄的「股價＋累積股利」加法還原會低估報酬與波動，不再使用）。
+00713 2x 兩欄沿用來源分頁的公式與參數（利率 ÷ 252 每交易日、無交易成本），只把標的換成總報酬。
+2546 另依核對結果修正股價序列提前回溯股票股利造成的跳動、除息日用實際除息前價、2026-08-10 的 0.12 股股票股利另計；
+新的除權息要補在 `build_multi_strategy_data.py` 的 `FIX_2546`／`DIV_2546`／`STOCK_2546`（槓桿存股回測平台的 `scripts/build_data.py` 有同一份表）。
 
-**增減欄位**：Strategies 分頁的欄位順序寫死在腳本的 `SRC`／`TR_SHEET`／`LEV713`／`EXT`／`BENCH`，欄位數不符時腳本會直接停止。
-要再加槓桿存股回測平台的序列：在該平台網頁「下載設定檔」，放進那個 repo 的 `exports/presets/`，並把欄位標題（= 設定檔的 `seriesName`）加到本檔 Strategies、更新 `EXT` 與欄位索引。
+- **一次性設定**：Settings → Secrets and variables → Actions 的 `SOURCE_REPOS_TOKEN`（fine-grained PAT，對上述 3 個私有 repo 授權 Contents: Read-only）。
 
-- 各來源更新進度不同，新增日期取「各來源最新日的最小值」；晚到的來源只會讓當週少補幾天，下週自動補上。
-- 只在最上方插入新列，既有儲存格（含 T 欄 RANDBETWEEN 公式快取值）逐字不動。
-- **驗證擋下更新時**（exit 2，代表來源歷史被回溯修改或對不上）：先查原因，不要用 `--force`。確認來源才是對的欄位後，可手動用
-  `--rebuild 2,5,12,14,15`（欄位索引為 Strategies 欄）以來源改寫既有儲存格再補新列；寫完會逐格驗證「只有指定欄位、且為來源值的儲存格被改」。
-  欄 14（Barometer）只改來源涵蓋的日期，欄 15 隨欄 14 重算。排程本身不會自動 rebuild。
-- 寫入前會拿目前檔案最近 10 列重算驗證各欄來源對照；對不上就中止、不 commit（workflow 顯示失敗）。
-- **一次性設定**：本 repo Settings → Secrets and variables → Actions 新增 `SOURCE_REPOS_TOKEN`（fine-grained PAT，
-  對上述 3 個私有 repo 授權 Contents: Read-only）。第一次建議用 Actions → weekly-update-data → Run workflow（dry_run=true）
-  檢查 artifact，確認沒問題再讓排程自動 commit。
+### 本機執行
+```
+pip install openpyxl pandas pyyaml
+python3 scripts/build_multi_strategy_data.py --target multi_strategy_data.xlsx \
+  --hybrid 00631L_00635U_MARSVRS_Hybrid.xlsx --twn 台股波動率輪換策略回測__TWN_Stocks_VIX_Strategy_.xlsx \
+  --barometer Volatility_Barometer_model.xlsx --stock Stock_data_collection.xlsx \
+  --lev-exports ../Leverage-B-H-Backtester/exports --output out.xlsx --report report.md [--accept id,...] [--hold id,...]
+```
+結束碼：0＝有變動並已輸出、10＝與上一版相同、2＝有未放行的歷史變動。
 
 ---
 
