@@ -76,9 +76,9 @@ strategies:
     title: "Buy and hold 2546 (還原)"
     source: {type: total_return, sheet: "B&H 2546 (還原股價)", code: "2546"}
   - id: spy_13_chf
-    title: "SPY 1.30x CHF融資Pro 區間1.1-1.5x"
-    source: {type: lev_preset, preset: spy_1.3x_chf_band1.1-1.5}
-    note: 槓桿存股回測平台（瑞郎融資、IBKR Pro 分級利率與實際匯率、槓桿 1.1–1.5x 區間再平衡、含估計股息）；2026-12-25 取代原本的 1.3 × SPY − 2.5%/252
+    title: "SPY 1.30x CHF融資Pro 每月"
+    source: {type: lev_preset, preset: spy_1.3x_chf_monthly}
+    note: 槓桿存股回測平台（瑞郎融資、IBKR Pro 分級利率與實際匯率、每月再平衡、含估計股息）；2026-12-25 取代原本的 1.3 × SPY − 2.5%/252
   - id: tail
     title: "Strategic \nTail Risk Strategy"
     source: {type: tail}
