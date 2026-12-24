@@ -83,10 +83,10 @@ strategies:
     title: "Strategic \nTail Risk Strategy"
     source: {type: tail}
     note: Barometer 模型（VTS 訊號回測）只涵蓋 2025-05-23 之後，更早沿用舊值
-  - id: tail_13
-    title: "Strategic \nTail Risk Strategy x1.3"
-    source: {type: scale, base: tail, k: 1.3, cost: 0.0000992063492063492}
-    note: 1.3 × Tail − 2.5%/252
+  - id: tail_13_chf
+    title: "Strategic Tail Risk 1.30x CHF融資Pro 每月"
+    source: {type: lev_preset, preset: tail_1.3x_chf_monthly}
+    note: 槓桿存股回測平台（瑞郎融資、IBKR Pro 分級利率與實際匯率、每月再平衡）；2026-12-24 取代原本的 1.3 × Tail − 2.5%/252
   - id: tail_15_chf_band
     title: "Strategic Tail Risk 1.50x CHF融資Pro 區間1.3-1.8x"
     source: {type: lev_preset, preset: tail_1.5x_chf_band1.3-1.8}
