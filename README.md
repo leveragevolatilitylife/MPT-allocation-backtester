@@ -114,7 +114,7 @@ A: 可以，在同一個 Settings → Pages 頁面的 Custom domain 欄位設定
 | stock-data-collection `data` 分支 | SPY 收盤價 |
 
 SPY 與 Strategic Tail Risk 是美股日報酬，資料檔用台股日曆：每個台股交易日放進「上一個台股交易日之後、到當天為止」所有美股交易日的複利報酬，台股休市而美股有開盤的報酬會併入下一個台股交易日（例如 2025-04-07 的 SPY 包含 4/3、4/4、4/7 三天，−10.6%）。
-| Leverage-B-H-Backtester `main`（公開） | `lev_preset` 欄位（00713 2.00x 質押、Strategic Tail Risk 1.30x／1.50x 瑞郎融資） |
+| Leverage-B-H-Backtester `main`（公開） | `lev_preset` 欄位（00713 2.00x 質押、SPY 1.30x 瑞郎融資、Strategic Tail Risk 1.30x／1.50x 瑞郎融資） |
 
 **還原欄的算法（2026-12-23 起）**：B&H 0050／2330／2546／00713 (還原) 與 00713 2x 兩欄（還原）用「股利再投入」總報酬：
 r_t ＝（股價_t ＋ 現金股利_t）／股價_{t−1} − 1，股價與股利取自 TWN VIX 檔各還原股價分頁的 B、C 欄（該檔 D 欄的「股價＋累積股利」加法還原會低估報酬與波動，不再使用）。
