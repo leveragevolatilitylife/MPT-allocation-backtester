@@ -244,10 +244,10 @@
   .footnote{font-size:11px;color:var(--text-faint);line-height:1.7;margin-top:6px;}
 
   .axis-toggle{display:flex;border:1px solid var(--border);border-radius:6px;overflow:hidden;flex-shrink:0;}
-  .axis-btn,.saxis-btn{background:var(--panel-2);border:none;color:var(--text-dim);font-family:var(--sans);
+  .axis-btn,.saxis-btn,.mcsrc-btn{background:var(--panel-2);border:none;color:var(--text-dim);font-family:var(--sans);
     font-size:11.5px;padding:6px 12px;cursor:pointer;}
-  .axis-btn.active,.saxis-btn.active{background:rgba(var(--accent-rgb),.18);color:var(--accent);}
-  .axis-btn:not(:last-child),.saxis-btn:not(:last-child){border-right:1px solid var(--border);}
+  .axis-btn.active,.saxis-btn.active,.mcsrc-btn.active{background:rgba(var(--accent-rgb),.18);color:var(--accent);}
+  .axis-btn:not(:last-child),.saxis-btn:not(:last-child),.mcsrc-btn:not(:last-child){border-right:1px solid var(--border);}
   .ymet-toggle{display:flex;border:1px solid var(--border);border-radius:6px;overflow:hidden;flex-shrink:0;flex-wrap:wrap;}
   .ymet-btn{background:var(--panel-2);border:none;color:var(--text-dim);font-family:var(--sans);font-size:11.5px;padding:6px 11px;cursor:pointer;white-space:nowrap;}
   .ymet-btn.active{background:rgba(var(--accent-rgb),.18);color:var(--accent);}
@@ -571,6 +571,23 @@
           <input type="number" id="p_mchorizon" value="250" step="10">
         </div>
       </div>
+      <div class="row2">
+        <div>
+          <label>區塊平均長度（天）</label>
+          <input type="number" id="p_mcblock" value="20" step="5" min="1">
+        </div>
+        <div>
+          <label>資產層路徑數</label>
+          <input type="number" id="p_mcasims" value="500" step="50" min="0">
+        </div>
+      </div>
+      <label>資產層平均報酬打折</label>
+      <select id="p_mchaircut">
+        <option value="0">不打折（用歷史平均）</option>
+        <option value="0.5">減半</option>
+        <option value="1">歸零（只留波動與相關性）</option>
+      </select>
+      <div class="field-hint">兩種模擬都用「區塊拔靴法」抽連續的歷史日子，保留肥尾與波動聚集。組合層：直接重組動態配置的日報酬。資產層：同一批日期重組所有候選資產，再用目前的配置方法與參數重跑動態配置，連同估計誤差與權重調整一起測。資產層路徑數設 0 可跳過（較耗時）。</div>
 
       <div class="toggle-row" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);">
         <span>GK 護欄動態提領壓力測試</span>
@@ -778,7 +795,7 @@
               <li><b>個別策略 / 相關性</b>：各策略與 Benchmark 的全期間統計，以及策略間報酬相關係數矩陣。</li>
               <li><b>過擬合檢驗 PBO / DSR</b>：看「在參數網格裡挑樣本內最佳」是否在樣本外失靈。PBO 越低越好（&gt;50% 代表挑選機制偏向擬合雜訊）；DSR 為考慮多重檢定與偏態峰態後的夏普顯著性。下方另有「參數敏感度二維熱圖」，觀察績效是穩健高原還是孤立尖峰；個別資產實際配置比例軸會把該資產權重鎖死，屬於描述性診斷，不能用來證明優化器有效。</li>
               <li><b>前向分析 WFA</b>：滾動切出「樣本內選參數 → 樣本外實測」的區段並拼接成真實樣本外曲線；OOS/IS 效率比越接近 1 越穩健。下方「優化器 vs 無優化基準」會拿等權重與樣本內靜態 MPT 當對照，檢驗動態優化是否真的多創造價值。</li>
-              <li><b>蒙地卡羅壓力測試</b>：以所選方法動態配置的歷史日報酬的對數常態參數模擬未來路徑，給出 7 項指標的機率分佈（5%／95% 分位已依指標好壞換算成悲觀／樂觀）。</li>
+              <li><b>蒙地卡羅壓力測試</b>：以區塊拔靴法重組歷史、模擬未來路徑，分兩層——組合層重組動態配置的日報酬；資產層用同一批日期重組所有候選資產，再用所選方法重跑動態配置（可把平均報酬打折）。兩者並列比較，並給出 7 項指標的機率分佈（5%／95% 分位已依指標好壞換算成悲觀／樂觀）。</li>
               <li><b>GK 動態提領分析</b>：模擬退休提領，採 Guyton-Klinger 護欄（資本保全 −10%、繁榮 +10%、資產跌破初始 50% 視為破產），可選每年／每季／每月提領。分析之外的實際執行流程見 <a href="gk_sop.html" target="_blank" rel="noopener">GK 護欄動態提領 操作 SOP</a>。</li>
             </ul>
           </div>
@@ -1880,36 +1897,71 @@ function runWalkForward(returns, isLen, oosLen, baseParams, paramCombos, defs, s
 /* =====================================================================
    MONTE CARLO
    ===================================================================== */
-function runMonteCarlo(dynReturns, sims, horizon, tradingDays, riskFree, seed){
-  const logRets=dynReturns.map(r=>Math.log(1+r));
-  const mu=mean(logRets), sigma=std(logRets);
-  const rng=mulberry32(seed||42);
-  const metrics={cagr:[],vol:[],mdd:[],sharpe:[],sortino:[],ui:[],upi:[]};
-  const sampleEquities=[];
-  for(let s=0;s<sims;s++){
-    const rets=new Array(horizon);
-    let eq=1; const eqPath=new Array(horizon+1); eqPath[0]=1;
-    for(let d=0;d<horizon;d++){
-      const z=gaussianRandom(rng);
-      const lr=mu+sigma*z;
-      const r=Math.exp(lr)-1;
-      rets[d]=r; eq*=(1+r); eqPath[d+1]=eq;
-    }
-    const cagr=Math.pow(eq, tradingDays/horizon)-1;
-    const vol=std(rets.map(r=>Math.log(1+r)))*Math.sqrt(tradingDays);
-    const {mdd, dd}=mddCurve(eqPath);
-    const ui=Math.sqrt(dd.reduce((a,x)=>a+x*x,0)/dd.length);
-    const sharpe= vol>1e-9 ? (cagr-riskFree)/vol : 0;
-    const downside=rets.filter(r=>r<0);
-    const downsideStd= downside.length>1 ? std(downside)*Math.sqrt(tradingDays) : 1e-6;
-    const sortino=(cagr-riskFree)/downsideStd;
-    const upi= ui>0 ? (cagr-riskFree)/ui : 0;
-    metrics.cagr.push(cagr); metrics.vol.push(vol); metrics.mdd.push(mdd);
-    metrics.sharpe.push(sharpe); metrics.sortino.push(sortino);
-    metrics.ui.push(ui); metrics.upi.push(upi);
-    if(s<50) sampleEquities.push(eqPath);
+/* 平穩區塊拔靴法（Politis & Romano 1994）：每天以 1/L 機率跳到新的隨機起點，否則接續下一天（循環接回開頭）。
+   回傳長度 H 的歷史列索引；平均區塊長度 L 天，保留肥尾、波動聚集與（資產層）同日的跨資產相關。 */
+function stationaryBootstrapIdx(T, H, L, rng){
+  const p=1/Math.max(1,L), idx=new Array(H);
+  let cur=Math.floor(rng()*T);
+  for(let d=0; d<H; d++){
+    if(d>0){ cur = (rng()<p) ? Math.floor(rng()*T) : (cur+1)%T; }
+    idx[d]=cur;
   }
-  return {metrics, sampleEquities, horizon};
+  return idx;
+}
+function mcPathMetrics(rets, tradingDays, riskFree){
+  const H=rets.length; let eq=1; const eqPath=new Array(H+1); eqPath[0]=1;
+  for(let d=0; d<H; d++){ eq*=(1+rets[d]); eqPath[d+1]=eq; }
+  const cagr=Math.pow(eq, tradingDays/H)-1;
+  const vol=std(rets.map(r=>Math.log(1+r)))*Math.sqrt(tradingDays);
+  const {mdd, dd}=mddCurve(eqPath);
+  const ui=Math.sqrt(dd.reduce((a,x)=>a+x*x,0)/dd.length);
+  const sharpe= vol>1e-9 ? (cagr-riskFree)/vol : 0;
+  const downside=rets.filter(r=>r<0);
+  const downsideStd= downside.length>1 ? std(downside)*Math.sqrt(tradingDays) : 1e-6;
+  const sortino=(cagr-riskFree)/downsideStd;
+  const upi= ui>0 ? (cagr-riskFree)/ui : 0;
+  return {eqPath, cagr, vol, mdd, ui, sharpe, sortino, upi};
+}
+function newMcMetrics(){ return {cagr:[],vol:[],mdd:[],sharpe:[],sortino:[],ui:[],upi:[]}; }
+function pushMcMetrics(metrics, m){ for(const k in metrics) metrics[k].push(m[k]); }
+
+/* 組合層：對動態配置的歷史日報酬做區塊拔靴 */
+function runMonteCarlo(dynReturns, sims, horizon, tradingDays, riskFree, seed, blockLen){
+  const rng=mulberry32(seed||42), T=dynReturns.length, L=blockLen||20;
+  const metrics=newMcMetrics(), sampleEquities=[];
+  for(let s=0;s<sims;s++){
+    const idx=stationaryBootstrapIdx(T, horizon, L, rng);
+    const m=mcPathMetrics(idx.map(i=>dynReturns[i]), tradingDays, riskFree);
+    pushMcMetrics(metrics, m);
+    if(s<50) sampleEquities.push(m.eqPath);
+  }
+  return {metrics, sampleEquities, horizon, blockLen:L, mode:'portfolio'};
+}
+
+/* 資產層：同一批日期重組所有候選資產的報酬（保留跨資產相關），以最近 lookback 天真實歷史當暖機，
+   再用目前的配置方法與參數在模擬路徑上重跑動態配置。haircut＝各資產日平均報酬打折比例（0／0.5／1）。 */
+function runAssetMonteCarlo(returns, o){
+  const {sims, horizon, blockLen, haircut, lookback, rebalMonths, lambda, lb, ub, maxLev, tradingDays, riskFree, seed}=o;
+  const T=returns.length, N=returns[0].length, L=blockLen||20;
+  const mu=new Array(N).fill(0);
+  for(let t=0;t<T;t++) for(let j=0;j<N;j++) mu[j]+=returns[t][j]/T;
+  const adj=returns.map(r=>r.map((x,j)=>x-haircut*mu[j]));
+  const warm=adj.slice(T-lookback);
+  const step=Math.max(1, Math.round(rebalMonths*tradingDays/12));
+  const reb=new Uint8Array(lookback+horizon);
+  for(let d=0; d<horizon; d+=step) reb[lookback+d]=1;
+  const rng=mulberry32((seed||42)+7919);
+  const metrics=newMcMetrics(), sampleEquities=[], stats={};
+  for(let s=0;s<sims;s++){
+    const idx=stationaryBootstrapIdx(T, horizon, L, rng);
+    const path=warm.concat(idx.map(i=>adj[i]));
+    const rets=runFastBacktest(path, lookback, lambda, reb, maxLev, lb, ub, lookback, stats);
+    const m=mcPathMetrics(rets, tradingDays, riskFree);
+    pushMcMetrics(metrics, m);
+    if(s<50) sampleEquities.push(m.eqPath);
+  }
+  return {metrics, sampleEquities, horizon, blockLen:L, haircut, mode:'asset', rebStep:step,
+          solves:stats.total||0, fails:stats.fail||0};
 }
 
 /* =====================================================================
@@ -1926,6 +1978,9 @@ function runGKWithdrawal(dynReturns, params, tradingDays, seed){
   const sigmaPeriod=sigmaAnnual/Math.sqrt(periodsPerYear);
   const ruinValue=initialPortfolio*ruinThresholdRatio;
   const rng=mulberry32(seed||42);
+  // blockLen>0：以平穩區塊拔靴法逐日重組動態配置的歷史日報酬，每期報酬＝該期交易日的複利；否則沿用對數常態
+  const blockLen=params.blockLen||0, T=dynReturns.length, pJump=blockLen>0?1/blockLen:0;
+  const daysPerPeriod=tradingDays/periodsPerYear;
 
   // 外部輸出（含下方 buildScenario 與圖表/表格渲染）維持以「年」為單位，
   // 提領頻率只改變模擬內部每年把提領金額拆成幾次執行、護欄多久檢查一次。
@@ -1943,6 +1998,7 @@ function runGKWithdrawal(dynReturns, params, tradingDays, seed){
     let ruined=false;
     let currentAssets=initialPortfolio;
     let prevYearRet=null; // 前一年實際（市場）報酬，用來決定本年度是否跳過通膨調整
+    let bsCur=Math.floor(rng()*T), bsDay=0;   // 區塊拔靴的目前位置與已用天數
 
     for(let y=0;y<retireYears;y++){
       portfolioStart[y][s]=currentAssets;
@@ -1969,8 +2025,21 @@ function runGKWithdrawal(dynReturns, params, tradingDays, seed){
       for(let p=0;p<periodsPerYear;p++){
         if(yearRuined || currentAssets<ruinValue){ yearRuined=true; ruined=true; break; }
 
-        const z=gaussianRandom(rng);
-        const periodRet=Math.exp(muPeriod+sigmaPeriod*z)-1;
+        let periodRet;
+        if(blockLen>0){
+          const k=y*periodsPerYear+p;
+          const nDays=Math.round((k+1)*daysPerPeriod)-Math.round(k*daysPerPeriod);
+          let g=1;
+          for(let d=0; d<nDays; d++){
+            if(bsDay>0) bsCur=(rng()<pJump)? Math.floor(rng()*T) : (bsCur+1)%T;
+            bsDay++;
+            g*=(1+dynReturns[bsCur]);
+          }
+          periodRet=g-1;
+        } else {
+          const z=gaussianRandom(rng);
+          periodRet=Math.exp(muPeriod+sigmaPeriod*z)-1;
+        }
 
         const periodBaseWithdraw=annualTarget/periodsPerYear;
         const annualizedWr=(periodBaseWithdraw/currentAssets)*periodsPerYear;
@@ -2030,7 +2099,7 @@ function runGKWithdrawal(dynReturns, params, tradingDays, seed){
   }
 
   return {
-    ruinRate, ruinValue, initialPortfolio, retireYears, mcSims, periodsPerYear,
+    ruinRate, ruinValue, initialPortfolio, retireYears, mcSims, periodsPerYear, blockLen,
     scenarioP95: buildScenario(idxP95),
     scenarioP50: buildScenario(idxP50),
     scenarioP01: buildScenario(idxP01)
@@ -2504,7 +2573,7 @@ updateMethodUI();
 /* ---------- 參數設定存檔（localStorage，數量不設上限）---------- */
 const PRESET_KEY='mpt_param_presets_v1';
 const PRESET_INPUT_IDS=['p_tradingDays','p_rf','p_lookback','p_rebal','p_maxlev','p_lambda','p_method','p_kelly','p_cvar_alpha','p_cvar_kappa','p_cdar_alpha','p_cdar_kappa','p_hrp_link',
-  'p_wfa_is','p_wfa_oos','p_wfa_metric','p_mcsims','p_mchorizon',
+  'p_wfa_is','p_wfa_oos','p_wfa_metric','p_mcsims','p_mchorizon','p_mcblock','p_mcasims','p_mchaircut',
   'p_gk_portfolio','p_gk_wr','p_gk_inflation','p_gk_years','p_gk_freq','p_gk_sims'];
 const PRESET_TOGGLE_IDS=['togPbo','togWfa','togMc','togGk','togBounds'];
 let presetMemoryFallback=null, presetActive=null, presetDelArm=null;
@@ -2800,7 +2869,17 @@ function runPipeline(){
       setLoading(true, '執行蒙地卡羅未來壓力測試...');
       const sims=parseInt(document.getElementById('p_mcsims').value)||1000;
       const horizon=parseInt(document.getElementById('p_mchorizon').value)||250;
-      mcResult=runMonteCarlo(bt.dyn, sims, horizon, tradingDays, riskFree, 42);
+      const blockLen=Math.max(1, parseInt(document.getElementById('p_mcblock').value)||20);
+      mcResult=runMonteCarlo(bt.dyn, sims, horizon, tradingDays, riskFree, 42, blockLen);
+      const aSims=Math.max(0, parseInt(document.getElementById('p_mcasims').value)||0);
+      if(aSims>0){
+        setLoading(true, '資產層蒙地卡羅：重組候選資產並重跑動態配置...');
+        const t0=performance.now();
+        mcResult.asset=runAssetMonteCarlo(returns, {sims:aSims, horizon, blockLen,
+          haircut:parseFloat(document.getElementById('p_mchaircut').value)||0,
+          lookback, rebalMonths:rebal, lambda, lb, ub, maxLev, tradingDays, riskFree, seed:42});
+        mcResult.asset.ms=performance.now()-t0;
+      }
     }
 
     let gkResult=null;
@@ -2813,7 +2892,8 @@ function runPipeline(){
         retireYears: parseInt(document.getElementById('p_gk_years').value)||10,
         mcSims: parseInt(document.getElementById('p_gk_sims').value)||3000,
         periodsPerYear: parseInt(document.getElementById('p_gk_freq').value,10)||1,
-        upperGuardRatio: 1.20, lowerGuardRatio: 0.80, adjustStep: 0.10, ruinThresholdRatio: 0.50
+        upperGuardRatio: 1.20, lowerGuardRatio: 0.80, adjustStep: 0.10, ruinThresholdRatio: 0.50,
+        blockLen: Math.max(1, parseInt(document.getElementById('p_mcblock').value)||20)
       };
       gkResult=runGKWithdrawal(bt.dyn, gkParams, tradingDays, 42);
     }
@@ -4395,6 +4475,17 @@ function renderDcaTab(ctx){
   });
 }
 
+function mcSummary(res, tradingDays, histMdd){
+  const m=res.metrics, H=res.horizon;
+  const q=(arr,pp)=>percentile(arr,pp), share=(arr,f)=>arr.filter(f).length/arr.length;
+  const ret=m.cagr.map(c=>Math.pow(1+c, H/tradingDays)-1);
+  return {n:m.cagr.length, H, rMed:q(ret,50), r5:q(ret,5), r95:q(ret,95),
+    pLoss:share(ret,x=>x<0), pLoss10:share(ret,x=>x<-0.10),
+    mddMed:q(m.mdd,50), mdd95:q(m.mdd,95), pMdd20:share(m.mdd,x=>x>0.20), pMdd30:share(m.mdd,x=>x>0.30),
+    volMed:q(m.vol,50), shMed:q(m.sharpe,50),
+    histRank: histMdd!=null ? share(m.mdd,x=>x<histMdd) : null};
+}
+let mcSrc='portfolio';
 function renderMcTab(ctx){
   const target=document.getElementById('mcContent');
   const {mcResult, tradingDays, dynMetrics, riskFree}=ctx;
@@ -4402,7 +4493,110 @@ function renderMcTab(ctx){
     target.innerHTML=`<div class="panel-card"><p class="sub">此次分析未啟用蒙地卡羅未來壓力測試（可於左側「進階檢驗模組」開啟後重新執行）。</p></div>`;
     return;
   }
-  const m=mcResult.metrics;
+  const A=mcResult.asset||null;
+  if(!A) mcSrc='portfolio';
+  const pc1=x=>(x>=0?'+':'−')+Math.abs(x*100).toFixed(1)+'%';
+  const pcA=x=>(x*100).toFixed(1)+'%';
+  const histCagr=dynMetrics? dynMetrics.cagr : null, histMdd=dynMetrics? dynMetrics.mdd : null, histVol=dynMetrics? dynMetrics.vol : null;
+  const S=mcSummary(mcResult, tradingDays, histMdd), SA=A? mcSummary(A, tradingDays, histMdd) : null;
+  const H=S.H, L=mcResult.blockLen;
+  const hcName={0:'不打折',0.5:'平均報酬減半',1:'平均報酬歸零'};
+
+  const kc=(l,v,sub,cls)=>`<div class="kpi"><div class="l">${l}</div><div class="v ${cls||''}" style="font-size:17px">${v}</div>${sub?`<div style="font-size:10.5px;color:var(--text-dim);margin-top:3px">${sub}</div>`:''}</div>`;
+  const cardsOf=(X,title)=>`<div style="font-size:12px;color:var(--text-dim);margin:12px 0 0">${title}</div><div class="kpi-strip" style="margin:6px 0 4px">
+      ${kc('未來報酬（中位）', pc1(X.rMed), histCagr!=null?`歷史回測 CAGR ${pcA(histCagr)}`:'', X.rMed>=0?'pos':'neg')}
+      ${kc('悲觀情境（5% 分位）', pc1(X.r5), '20 次中有 1 次比這更差', X.r5>=0?'pos':'neg')}
+      ${kc('樂觀情境（95% 分位）', pc1(X.r95), '20 次中有 1 次比這更好', 'pos')}
+      ${kc('期末虧損機率', pcA(X.pLoss), `虧超過 10% 的機率 ${pcA(X.pLoss10)}`, X.pLoss>0.3?'neg':'')}
+      ${kc('最大回撤（中位）', '−'+pcA(X.mddMed), histMdd!=null?`歷史回測 MDD −${pcA(histMdd)}`:'', 'neg')}
+      ${kc('最大回撤（最糟 5%）', '−'+pcA(X.mdd95), '95% 分位：20 次中有 1 次更深', 'neg')}
+      ${kc('回撤超過 20% 的機率', pcA(X.pMdd20), `超過 30% 的機率 ${pcA(X.pMdd30)}`, X.pMdd20>0.3?'neg':'')}
+      ${kc('Sharpe（中位）', X.shMed.toFixed(2), `無風險利率 ${pcA(riskFree||0)}`)}
+    </div>`;
+
+  const summary=`<p class="sub" style="margin:0 0 6px;font-size:13px;line-height:1.75">以區塊拔靴法（平均每段 ${L} 個連續交易日）重組歷史，模擬未來 ${H} 個交易日。
+    <b>組合層</b>重組${DYN}的歷史日報酬（歷史年化波動 ${histVol!=null?pcA(histVol):'—'}）${S.n.toLocaleString('en-US')} 次：報酬中位數 <b>${pc1(S.rMed)}</b>，5%–95% 範圍 <b>${pc1(S.r5)} ～ ${pc1(S.r95)}</b>，最大回撤中位數 <b>−${pcA(S.mddMed)}</b>、最糟 5% 超過 <b>−${pcA(S.mdd95)}</b>。
+    ${SA?`<b>資產層</b>用同一批日期重組所有候選資產、再重跑動態配置（${hcName[A.haircut]??A.haircut}）${SA.n.toLocaleString('en-US')} 次：報酬中位數 <b>${pc1(SA.rMed)}</b>，最大回撤中位數 <b>−${pcA(SA.mddMed)}</b>、最糟 5% 超過 <b>−${pcA(SA.mdd95)}</b>。`:'（此次未執行資產層模擬：左側「資產層路徑數」為 0。）'}</p>`;
+
+  // 並列比較表
+  let compare='';
+  if(SA){
+    const row=(l,a,b,h,f)=>`<tr><td style="text-align:left">${l}</td><td>${f(a)}</td><td>${f(b)}</td><td>${h==null?'—':f(h)}</td></tr>`;
+    const neg=x=>'−'+pcA(x), rk=x=>x==null?'—':('第 '+(x*100).toFixed(0)+' 百分位');
+    const dMdd=SA.mdd95-S.mdd95, dRet=SA.rMed-S.rMed;
+    const verdict = A.haircut>0
+      ? `資產層把各資產的平均報酬${A.haircut>=1?'歸零':'減半'}了，報酬與虧損機率的差距主要來自這個設定，不能解讀成配置方法的優劣；這一欄看的是「沒有那麼多超額報酬時」，配置方法的回撤與虧損機率會落在哪裡（最糟 5% 回撤 −${pcA(SA.mdd95)}、期末虧損機率 ${pcA(SA.pLoss)}）。要比較配置方法本身，請把打折設成「不打折」。`
+      : Math.abs(dMdd)<0.02 && Math.abs(dRet)<0.03
+      ? `兩種模擬結果接近：重組市場順序後，配置方法本身（重新估計、改變權重）沒有帶來明顯額外的風險。`
+      : (dMdd>0
+        ? `資產層的最糟 5% 回撤比組合層深 ${pcA(dMdd)}${dRet<0?`、報酬中位數低 ${pcA(-dRet)}`:''}：換一段市場順序時，配置方法的估計與權重調整會放大風險，這部分是只看組合報酬的模擬看不到的。`
+        : `資產層的最糟 5% 回撤比組合層淺 ${pcA(-dMdd)}：在重組的市場順序中，重新估計與調整權重反而降低了回撤；但資產層沿用的是歷史平均報酬，請搭配「平均報酬打折」檢查。`);
+    compare=`<div style="font-size:12px;color:var(--text-dim);margin:14px 0 6px">兩種模擬並列（未來 ${H} 交易日）</div>
+      <div style="overflow-x:auto"><table class="data-table" style="min-width:520px">
+        <thead><tr><th style="text-align:left">指標</th><th>組合層</th><th>資產層重跑配置</th><th>歷史回測</th></tr></thead>
+        <tbody>
+          ${row('報酬中位數',S.rMed,SA.rMed,null,pc1)}
+          ${row('悲觀情境（5% 分位）',S.r5,SA.r5,null,pc1)}
+          ${row('期末虧損機率',S.pLoss,SA.pLoss,null,pcA)}
+          ${row('年化波動（中位）',S.volMed,SA.volMed,histVol,pcA)}
+          ${row('最大回撤（中位）',S.mddMed,SA.mddMed,null,neg)}
+          ${row('最大回撤（最糟 5%）',S.mdd95,SA.mdd95,histMdd,neg)}
+          ${row('回撤超過 20% 的機率',S.pMdd20,SA.pMdd20,null,pcA)}
+          ${row('Sharpe（中位）',S.shMed,SA.shMed,null,x=>x.toFixed(2))}
+          <tr><td style="text-align:left">歷史 MDD 在模擬中的位置</td><td>${rk(S.histRank)}</td><td>${rk(SA.histRank)}</td><td>—</td></tr>
+        </tbody></table></div>
+      <p class="sub" style="margin:8px 0 0;font-size:12.5px;line-height:1.7">${verdict}　（「歷史回測」欄是整段回測期間的數字，期間比模擬長很多，回撤通常較深，只作參考。）</p>`;
+  }
+
+  const guide=`<div class="panel-card"><div class="sub" style="margin:0;font-size:13px;line-height:1.75">
+      <b style="color:#E6E9EF">怎麼看這些結果</b>
+      <ul style="margin:6px 0 0 18px;padding:0">
+        <li><b>區塊拔靴法</b>：不假設常態分佈，而是從歷史中隨機抽出「一段段連續的交易日」接起來（平均 ${L} 天一段，每天有 1/${L} 的機率跳到新的起點）。這樣保留了真實的肥尾，以及大跌常連續出現的波動聚集。區塊越長，越能保留長期的趨勢與回撤結構，但路徑之間越像歷史本身。</li>
+        <li><b>組合層</b>回答「${DYN}這條報酬曲線換個順序會怎樣」：權重等於隱含固定在歷史實際走過的樣子，只測報酬順序的運氣。</li>
+        <li><b>資產層</b>回答「換一段市場歷史，這套配置方法會怎樣」：所有候選資產用同一批日期重組（保留彼此的相關性，包括危機時一起下跌），先用最近 ${ctx.lookback} 個交易日的真實歷史暖機，再用目前的配置方法與參數每 ${A?A.rebStep:'—'} 個交易日重新估計、重新配置。它額外測到估計誤差、權重追錯方向與再平衡時點的風險。兩者差距越大，代表配置方法本身帶來的風險越大。</li>
+        <li><b>平均報酬仍是樣本內的數字</b>：拔靴法沿用歷史平均，而候選策略本身就是回測結果，模擬仍偏樂觀。資產層可用「平均報酬打折」（減半或歸零）看在沒有超額報酬時，配置方法的回撤與虧損機率會變成怎樣。</li>
+        <li><b>百分位的意思</b>：報酬類指標（CAGR、Sharpe 等）5% 是悲觀、95% 是樂觀；風險類指標（波動、MDD、UI）則相反，95% 才是最糟。</li>
+        <li>路徑圖只畫前 50 條。以上為歷史資料的重組模擬，不代表未來，不構成投資建議。</li>
+      </ul></div></div>`;
+
+  const srcToggle = A ? `<div class="axis-toggle"><button class="mcsrc-btn ${mcSrc==='portfolio'?'active':''}" data-src="portfolio">組合層</button><button class="mcsrc-btn ${mcSrc==='asset'?'active':''}" data-src="asset">資產層</button></div>` : '';
+  target.innerHTML=`
+    <div class="panel-card">
+      <h3>壓力測試結果摘要</h3>
+      ${summary}
+      ${cardsOf(S,'組合層：重組動態配置的日報酬')}
+      ${SA?cardsOf(SA,`資產層：重組候選資產後重跑動態配置（${hcName[A.haircut]??A.haircut}，${SA.n.toLocaleString('en-US')} 條路徑）`):''}
+      ${compare}
+    </div>
+    <div class="panel-card">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+        <div><h3 id="mcPathTitle"></h3><p class="sub" id="mcPathSub"></p></div>
+        ${srcToggle}
+      </div>
+      <div class="chart-box tall"><canvas id="mcPathChart"></canvas></div>
+    </div>
+    <div class="panel-card">
+      <h3 id="mcGridTitle">7 大績效與風險指標機率分佈</h3>
+      <p class="sub">報酬/效益類指標（CAGR, Sharpe, Sortino, UPI）數值越大越好，5% 分位為悲觀、95% 分位為樂觀；風險/損失類指標（波動度, MDD, UI）數值越小越好，5% 分位為樂觀、95% 分位為悲觀。</p>
+      <div class="mc-grid" id="mcGrid"></div>
+    </div>
+    ${guide}`;
+
+  document.querySelectorAll('.mcsrc-btn').forEach(btn=>btn.addEventListener('click',()=>{
+    mcSrc=btn.dataset.src;
+    document.querySelectorAll('.mcsrc-btn').forEach(b=>b.classList.toggle('active', b===btn));
+    drawMcSource(mcSrc==='asset'&&A ? A : mcResult);
+  }));
+  drawMcSource(mcSrc==='asset'&&A ? A : mcResult);
+}
+
+function drawMcSource(res){
+  const m=res.metrics, isA=res.mode==='asset';
+  const label=isA?'資產層：重組候選資產後重跑動態配置':`組合層：重組${DYN}的日報酬`;
+  document.getElementById('mcPathTitle').textContent=`未來 ${res.horizon} 交易日淨值路徑模擬`;
+  document.getElementById('mcPathSub').textContent=`${label}，區塊拔靴法（平均 ${res.blockLen} 天一段），${m.cagr.length.toLocaleString('en-US')} 條路徑（顯示前 50 條）。`;
+  document.getElementById('mcGridTitle').textContent=`7 大績效與風險指標機率分佈（${isA?'資產層':'組合層'}）`;
+  ['mcPath','mc_cagr','mc_vol','mc_mdd','mc_sharpe','mc_sortino','mc_ui','mc_upi'].forEach(k=>{ if(charts[k]){ charts[k].destroy(); charts[k]=null; } });
   const specs=[
     {key:'cagr', title:'年化報酬率 CAGR', pct:true, risk:false},
     {key:'vol',  title:'年化標準差 (波動度)', pct:true, risk:true},
@@ -4412,91 +4606,24 @@ function renderMcTab(ctx){
     {key:'ui', title:'潰瘍指數 UI', pct:true, risk:true},
     {key:'upi', title:'潰瘍績效指數 UPI', pct:false, risk:false},
   ];
-
-  // ===== 字卡與結果說明 =====
-  const nSim=m.cagr.length, H=mcResult.horizon;
-  const retArr=m.cagr.map(c=>Math.pow(1+c, H/tradingDays)-1);          // 模擬期間的累積報酬
-  const q=(arr,pp)=>percentile(arr,pp);
-  const pc1=x=>(x>=0?'+':'−')+Math.abs(x*100).toFixed(1)+'%';
-  const pcA=x=>(x*100).toFixed(1)+'%';
-  const share=(arr,f)=>arr.filter(f).length/arr.length;
-  const rMed=q(retArr,50), r5=q(retArr,5), r95=q(retArr,95);
-  const pLoss=share(retArr,x=>x<0), pLoss10=share(retArr,x=>x<-0.10);
-  const mddMed=q(m.mdd,50), mdd95=q(m.mdd,95), pMdd20=share(m.mdd,x=>x>0.20), pMdd30=share(m.mdd,x=>x>0.30);
-  const shMed=q(m.sharpe,50);
-  const histCagr=dynMetrics? dynMetrics.cagr : null, histMdd=dynMetrics? dynMetrics.mdd : null, histVol=dynMetrics? dynMetrics.vol : null;
-  const histMddRank= histMdd!=null? share(m.mdd,x=>x<histMdd) : null;   // 歷史 MDD 在模擬分布中的百分位
-  const kc=(l,v,sub,cls)=>`<div class="kpi"><div class="l">${l}</div><div class="v ${cls||''}" style="font-size:17px">${v}</div>${sub?`<div style="font-size:10.5px;color:var(--text-dim);margin-top:3px">${sub}</div>`:''}</div>`;
-  const cards=`<div class="kpi-strip" style="margin:12px 0 4px">
-      ${kc('未來 1 年報酬（中位）', pc1(rMed), histCagr!=null?`歷史回測 CAGR ${pcA(histCagr)}`:'', rMed>=0?'pos':'neg')}
-      ${kc('悲觀情境（5% 分位）', pc1(r5), '20 次中有 1 次比這更差', r5>=0?'pos':'neg')}
-      ${kc('樂觀情境（95% 分位）', pc1(r95), '20 次中有 1 次比這更好', 'pos')}
-      ${kc('1 年虧損機率', pcA(pLoss), `虧超過 10% 的機率 ${pcA(pLoss10)}`, pLoss>0.3?'neg':'')}
-      ${kc('最大回撤（中位）', '−'+pcA(mddMed), histMdd!=null?`歷史回測 MDD −${pcA(histMdd)}`:'', 'neg')}
-      ${kc('最大回撤（最糟 5%）', '−'+pcA(mdd95), '95% 分位：20 次中有 1 次更深', 'neg')}
-      ${kc('回撤超過 20% 的機率', pcA(pMdd20), `超過 30% 的機率 ${pcA(pMdd30)}`, pMdd20>0.3?'neg':'')}
-      ${kc('Sharpe（中位）', shMed.toFixed(2), `無風險利率 ${pcA(riskFree||0)}`)}
-    </div>`;
-  const histNote= histMdd!=null? (histMddRank>=0.85
-      ? `<li><b>歷史回撤比多數模擬更深</b>：歷史回測的 MDD −${pcA(histMdd)} 落在模擬分布約第 ${(histMddRank*100).toFixed(0)} 百分位，代表實際的回撤比「常態隨機」更嚴重（肥尾、波動聚集），本測試的回撤結果偏樂觀，請以歷史 MDD 與「報酬分布分析」的尾部檢查為準。</li>`
-      : `<li><b>歷史 MDD 與模擬相符</b>：歷史回測 MDD −${pcA(histMdd)} 落在模擬分布約第 ${(histMddRank*100).toFixed(0)} 百分位，沒有明顯被低估；但常態假設仍不含肥尾與波動聚集，極端情境可能更糟。</li>`) : '';
-  const summary=`<p class="sub" style="margin:0 0 10px;font-size:13px;line-height:1.75">依${DYN}歷史日報酬的平均與波動（歷史年化波動 ${histVol!=null?pcA(histVol):'—'}），模擬 ${nSim.toLocaleString('en-US')} 條未來 ${H} 個交易日的路徑：1 年報酬的中位數為 <b>${pc1(rMed)}</b>，5%–95% 的範圍是 <b>${pc1(r5)} ～ ${pc1(r95)}</b>；其中 <b>${pcA(pLoss)}</b> 的路徑在期末是虧損的。期間內最大回撤的中位數為 <b>−${pcA(mddMed)}</b>，最糟的 5% 路徑回撤會超過 <b>−${pcA(mdd95)}</b>，有 <b>${pcA(pMdd20)}</b> 的路徑回撤超過 20%。</p>`;
-  const guide=`<div class="panel-card"><div class="sub" style="margin:0;font-size:13px;line-height:1.75">
-      <b style="color:#E6E9EF">怎麼看這些結果</b>
-      <ul style="margin:6px 0 0 18px;padding:0">
-        <li><b>百分位的意思</b>：模擬跑了 ${nSim.toLocaleString('en-US')} 次，5% 分位＝由差到好排序第 5% 的那一次。報酬類指標（CAGR、Sharpe 等）5% 是悲觀、95% 是樂觀；風險類指標（波動、MDD、UI）則相反，95% 才是最糟。</li>
-        <li><b>模擬做了什麼</b>：用${DYN}歷史日報酬取對數後的平均與標準差，假設未來每天的報酬獨立、服從對數常態分布，往後隨機抽 ${H} 天，重複很多次。它回答的是「如果未來的平均與波動和過去一樣，結果會散開多少」。</li>
-        <li><b>它沒有包含的風險</b>：真實報酬是肥尾的（極端日子比常態多得多）、且極端日子會成群出現（波動聚集），這些都不在模擬裡，所以回撤與虧損機率偏樂觀。可到「個別策略 / 相關性」或「配置績效總覽」的報酬分布分析檢查尾部。</li>
-        ${histNote}
-        <li><b>平均報酬本身也不確定</b>：這裡直接把歷史平均當成未來平均；歷史上漲越多的區間，推出的未來報酬就越高。圖上的範圍只反映「路徑的隨機性」，不含「平均估計錯誤」，實際不確定性更大。</li>
-        <li>路徑圖只畫前 50 條；上方 7 張分布圖的藍線是中位數，兩側的線是 5%／95% 分位。以上為歷史資料的模擬，不代表未來，不構成投資建議。</li>
-      </ul></div></div>`;
-
-  target.innerHTML=`
-    <div class="panel-card">
-      <h3>壓力測試結果摘要</h3>
-      ${summary}${cards}
-    </div>
-    <div class="panel-card">
-      <h3>未來 1 年（${mcResult.horizon} 交易日）淨值路徑模擬</h3>
-      <p class="sub">基於${DYN}歷史日報酬之對數常態分佈假設，模擬 ${m.cagr.length} 條路徑（顯示前 50 條）。</p>
-      <div class="chart-box tall"><canvas id="mcPathChart"></canvas></div>
-    </div>
-    <div class="panel-card">
-      <h3>7 大績效與風險指標機率分佈</h3>
-      <p class="sub">報酬/效益類指標（CAGR, Sharpe, Sortino, UPI）數值越大越好，5% 分位為悲觀、95% 分位為樂觀；風險/損失類指標（波動度, MDD, UI）數值越小越好，5% 分位為樂觀、95% 分位為悲觀。</p>
-      <div class="mc-grid" id="mcGrid"></div>
-    </div>
-    ${guide}`;
-
-  const mcPathChart=document.getElementById('mcPathChart');
-  const xs=Array.from({length:mcResult.horizon+1},(_,i)=>i);
-  charts.mcPath=new Chart(mcPathChart, {
+  const xs=Array.from({length:res.horizon+1},(_,i)=>i);
+  const lineColor=isA?'rgba(201,128,95,.28)':'rgba(139,147,163,.22)';
+  charts.mcPath=new Chart(document.getElementById('mcPathChart'), {
     type:'line',
-    data:{ labels:xs,
-      datasets:[
-        ...mcResult.sampleEquities.map((path,i)=>({
-          data:path, borderColor:'rgba(139,147,163,.22)', borderWidth:1, pointRadius:0, fill:false, order:2
-        }))
-      ]
-    },
+    data:{ labels:xs, datasets:res.sampleEquities.map(path=>({data:path, borderColor:lineColor, borderWidth:1, pointRadius:0, fill:false})) },
     options:{
-      responsive:true, maintainAspectRatio:false,
+      responsive:true, maintainAspectRatio:false, animation:false,
       scales:{ x:{ticks:{maxTicksLimit:10,color:'#5B6472'}, grid:{color:'#1D222B'}, title:{display:true,text:'未來交易日',color:'#8B93A3'}},
                y:{ticks:{color:'#5B6472'}, grid:{color:'#1D222B'}, title:{display:true,text:'預估淨值',color:'#8B93A3'}} },
-      plugins:{legend:{display:false}}
+      plugins:{legend:{display:false}, tooltip:{enabled:false}}
     }
   });
-
-  const grid=document.getElementById('mcGrid');
+  const grid=document.getElementById('mcGrid'); grid.innerHTML='';
   specs.forEach(spec=>{
-    const card=document.createElement('div');
-    card.className='mc-card';
-    const cid='mc_'+spec.key;
-    card.innerHTML=`<h4>${spec.title}</h4><div class="chart-box short"><canvas id="${cid}"></canvas></div>`;
+    const card=document.createElement('div'); card.className='mc-card';
+    card.innerHTML=`<h4>${spec.title}</h4><div class="chart-box short"><canvas id="mc_${spec.key}"></canvas></div>`;
     grid.appendChild(card);
   });
-
   specs.forEach(spec=>{
     const raw=m[spec.key];
     const scaled= spec.pct ? raw.map(v=>v*100) : raw.slice();
@@ -4517,7 +4644,7 @@ function renderMcTab(ctx){
         {type:'line', label:'KDE', data:hist.centers.map((x,i)=>({x,y:kde[i]})), borderColor:'#E7EAEE', borderWidth:1.4, pointRadius:0, fill:false}
       ]},
       options:{
-        responsive:true, maintainAspectRatio:false,
+        responsive:true, maintainAspectRatio:false, animation:false,
         scales:{ x:{type:'linear', ticks:{color:'#5B6472', maxTicksLimit:5, font:{size:9}}, grid:{color:'#1D222B'}},
                  y:{ticks:{display:false}, grid:{color:'#1D222B'}} },
         plugins:{ legend:{display:false}, percentileLines:{lines} }
@@ -4577,7 +4704,7 @@ function renderGkTab(ctx){
   target.innerHTML=`
     <div class="panel-card">
       <h3>GK 護欄退休提領模擬結果</h3>
-      <p class="sub">初始資產 ${fmtWan(g.initialPortfolio)} 萬元 ・ 模擬 ${g.retireYears} 年期 ・ 提領頻率：${({1:'每年一次',4:'每季一次',12:'每月一次'})[g.periodsPerYear]||(g.periodsPerYear+' 次/年')} ・ ${g.mcSims.toLocaleString()} 次蒙地卡羅路徑 ・ 破產門檻：資產低於初始資產的 ${((g.ruinValue/g.initialPortfolio)*100).toFixed(0)}%（即 ${fmtWan(g.ruinValue)} 萬元）。護欄法則：實際提領率（換算年化）超過初始提領率 1.2 倍時該次減提 10%（資本保全）；低於 0.8 倍時該次加提 10%（繁榮法則）；通膨調整／跳過通膨仍按年判斷。下方表格「年提領金額」為該年度所有期數提領的加總。</p>
+      <p class="sub">初始資產 ${fmtWan(g.initialPortfolio)} 萬元 ・ 模擬 ${g.retireYears} 年期 ・ 提領頻率：${({1:'每年一次',4:'每季一次',12:'每月一次'})[g.periodsPerYear]||(g.periodsPerYear+' 次/年')} ・ ${g.mcSims.toLocaleString()} 次蒙地卡羅路徑（${g.blockLen?`以區塊拔靴法重組${DYN}的歷史日報酬，平均 ${g.blockLen} 個交易日一段，保留肥尾與波動聚集；區塊長度與蒙地卡羅壓力測試共用`:'對數常態假設'}）・ 破產門檻：資產低於初始資產的 ${((g.ruinValue/g.initialPortfolio)*100).toFixed(0)}%（即 ${fmtWan(g.ruinValue)} 萬元）。護欄法則：實際提領率（換算年化）超過初始提領率 1.2 倍時該次減提 10%（資本保全）；低於 0.8 倍時該次加提 10%（繁榮法則）；通膨調整／跳過通膨仍按年判斷。下方表格「年提領金額」為該年度所有期數提領的加總。</p>
       <div class="kpi-strip" style="margin-bottom:0;">
         ${kpiCard('觸發破產警戒率', g.ruinRate.toFixed(2)+'%', g.ruinRate<10?'pos':'neg')}
         ${kpiCard('悲觀情境 PR0.1 期末資產', fmtWan(g.scenarioP01.finalAsset)+' 萬', 'neg')}
