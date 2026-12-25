@@ -1978,6 +1978,9 @@ function runGKWithdrawal(dynReturns, params, tradingDays, seed){
   const sigmaPeriod=sigmaAnnual/Math.sqrt(periodsPerYear);
   const ruinValue=initialPortfolio*ruinThresholdRatio;
   const rng=mulberry32(seed||42);
+  // blockLen>0：以平穩區塊拔靴法逐日重組動態配置的歷史日報酬，每期報酬＝該期交易日的複利；否則沿用對數常態
+  const blockLen=params.blockLen||0, T=dynReturns.length, pJump=blockLen>0?1/blockLen:0;
+  const daysPerPeriod=tradingDays/periodsPerYear;
 
   // 外部輸出（含下方 buildScenario 與圖表/表格渲染）維持以「年」為單位，
   // 提領頻率只改變模擬內部每年把提領金額拆成幾次執行、護欄多久檢查一次。
@@ -1995,6 +1998,7 @@ function runGKWithdrawal(dynReturns, params, tradingDays, seed){
     let ruined=false;
     let currentAssets=initialPortfolio;
     let prevYearRet=null; // 前一年實際（市場）報酬，用來決定本年度是否跳過通膨調整
+    let bsCur=Math.floor(rng()*T), bsDay=0;   // 區塊拔靴的目前位置與已用天數
 
     for(let y=0;y<retireYears;y++){
       portfolioStart[y][s]=currentAssets;
@@ -2021,8 +2025,21 @@ function runGKWithdrawal(dynReturns, params, tradingDays, seed){
       for(let p=0;p<periodsPerYear;p++){
         if(yearRuined || currentAssets<ruinValue){ yearRuined=true; ruined=true; break; }
 
-        const z=gaussianRandom(rng);
-        const periodRet=Math.exp(muPeriod+sigmaPeriod*z)-1;
+        let periodRet;
+        if(blockLen>0){
+          const k=y*periodsPerYear+p;
+          const nDays=Math.round((k+1)*daysPerPeriod)-Math.round(k*daysPerPeriod);
+          let g=1;
+          for(let d=0; d<nDays; d++){
+            if(bsDay>0) bsCur=(rng()<pJump)? Math.floor(rng()*T) : (bsCur+1)%T;
+            bsDay++;
+            g*=(1+dynReturns[bsCur]);
+          }
+          periodRet=g-1;
+        } else {
+          const z=gaussianRandom(rng);
+          periodRet=Math.exp(muPeriod+sigmaPeriod*z)-1;
+        }
 
         const periodBaseWithdraw=annualTarget/periodsPerYear;
         const annualizedWr=(periodBaseWithdraw/currentAssets)*periodsPerYear;
@@ -2082,7 +2099,7 @@ function runGKWithdrawal(dynReturns, params, tradingDays, seed){
   }
 
   return {
-    ruinRate, ruinValue, initialPortfolio, retireYears, mcSims, periodsPerYear,
+    ruinRate, ruinValue, initialPortfolio, retireYears, mcSims, periodsPerYear, blockLen,
     scenarioP95: buildScenario(idxP95),
     scenarioP50: buildScenario(idxP50),
     scenarioP01: buildScenario(idxP01)
@@ -2875,7 +2892,8 @@ function runPipeline(){
         retireYears: parseInt(document.getElementById('p_gk_years').value)||10,
         mcSims: parseInt(document.getElementById('p_gk_sims').value)||3000,
         periodsPerYear: parseInt(document.getElementById('p_gk_freq').value,10)||1,
-        upperGuardRatio: 1.20, lowerGuardRatio: 0.80, adjustStep: 0.10, ruinThresholdRatio: 0.50
+        upperGuardRatio: 1.20, lowerGuardRatio: 0.80, adjustStep: 0.10, ruinThresholdRatio: 0.50,
+        blockLen: Math.max(1, parseInt(document.getElementById('p_mcblock').value)||20)
       };
       gkResult=runGKWithdrawal(bt.dyn, gkParams, tradingDays, 42);
     }
@@ -4686,7 +4704,7 @@ function renderGkTab(ctx){
   target.innerHTML=`
     <div class="panel-card">
       <h3>GK 護欄退休提領模擬結果</h3>
-      <p class="sub">初始資產 ${fmtWan(g.initialPortfolio)} 萬元 ・ 模擬 ${g.retireYears} 年期 ・ 提領頻率：${({1:'每年一次',4:'每季一次',12:'每月一次'})[g.periodsPerYear]||(g.periodsPerYear+' 次/年')} ・ ${g.mcSims.toLocaleString()} 次蒙地卡羅路徑 ・ 破產門檻：資產低於初始資產的 ${((g.ruinValue/g.initialPortfolio)*100).toFixed(0)}%（即 ${fmtWan(g.ruinValue)} 萬元）。護欄法則：實際提領率（換算年化）超過初始提領率 1.2 倍時該次減提 10%（資本保全）；低於 0.8 倍時該次加提 10%（繁榮法則）；通膨調整／跳過通膨仍按年判斷。下方表格「年提領金額」為該年度所有期數提領的加總。</p>
+      <p class="sub">初始資產 ${fmtWan(g.initialPortfolio)} 萬元 ・ 模擬 ${g.retireYears} 年期 ・ 提領頻率：${({1:'每年一次',4:'每季一次',12:'每月一次'})[g.periodsPerYear]||(g.periodsPerYear+' 次/年')} ・ ${g.mcSims.toLocaleString()} 次蒙地卡羅路徑（${g.blockLen?`以區塊拔靴法重組${DYN}的歷史日報酬，平均 ${g.blockLen} 個交易日一段，保留肥尾與波動聚集；區塊長度與蒙地卡羅壓力測試共用`:'對數常態假設'}）・ 破產門檻：資產低於初始資產的 ${((g.ruinValue/g.initialPortfolio)*100).toFixed(0)}%（即 ${fmtWan(g.ruinValue)} 萬元）。護欄法則：實際提領率（換算年化）超過初始提領率 1.2 倍時該次減提 10%（資本保全）；低於 0.8 倍時該次加提 10%（繁榮法則）；通膨調整／跳過通膨仍按年判斷。下方表格「年提領金額」為該年度所有期數提領的加總。</p>
       <div class="kpi-strip" style="margin-bottom:0;">
         ${kpiCard('觸發破產警戒率', g.ruinRate.toFixed(2)+'%', g.ruinRate<10?'pos':'neg')}
         ${kpiCard('悲觀情境 PR0.1 期末資產', fmtWan(g.scenarioP01.finalAsset)+' 萬', 'neg')}
