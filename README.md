@@ -110,11 +110,11 @@ A: 可以，在同一個 Settings → Pages 頁面的 Custom domain 欄位設定
 | --- | --- |
 | backtest-weekly-update `data` 分支 · Hybrid 檔 | Hybrid IV／III／II／Hybrid、VIX Rotation+BTD、60MA+BIAS、B&H 00631L／00635U |
 | backtest-weekly-update `data` 分支 · TWN VIX 檔 | 00631L/Cash、00713 系列、B&H 2546／2330／0050／00713（還原） |
-| volatility-thermometer-model `main` | Strategic Tail Risk（2025-05-23 起；更早沿用舊值） |
+| volatility-thermometer-model `main` | Strategic Tail Risk 的 VTS 訊號實際回測（Barometer 模型，2025-05-29 起） |
 | stock-data-collection `data` 分支 | SPY 收盤價 |
 
 SPY 與 Strategic Tail Risk 是美股日報酬，資料檔用台股日曆：每個台股交易日放進「上一個台股交易日之後、到當天為止」所有美股交易日的複利報酬，台股休市而美股有開盤的報酬會併入下一個台股交易日（例如 2025-04-07 的 SPY 包含 4/3、4/4、4/7 三天，−10.6%）。
-| Leverage-B-H-Backtester `main`（公開） | `lev_preset` 欄位（00713 2.00x 質押、SPY 1.30x 瑞郎融資、Strategic Tail Risk 1.30x／1.50x 瑞郎融資） |
+| Leverage-B-H-Backtester `main`（公開） | `data/strs_backtest.csv`：Strategic Tail Risk 自建回測（2025-05-28 以前，`scripts/import_strs.py` 從 STRS_*.xlsx 產生）；`lev_preset` 欄位（00713 2.00x 質押、SPY 1.30x 瑞郎融資、Strategic Tail Risk 1.30x／1.50x 瑞郎融資） |
 
 **還原欄的算法（2026-12-23 起）**：B&H 0050／2330／2546／00713 (還原) 與 00713 2x 兩欄（還原）用「股利再投入」總報酬：
 r_t ＝（股價_t ＋ 現金股利_t）／股價_{t−1} − 1，股價與股利取自 TWN VIX 檔各還原股價分頁的 B、C 欄（該檔 D 欄的「股價＋累積股利」加法還原會低估報酬與波動，不再使用）。
@@ -130,7 +130,7 @@ pip install openpyxl pandas pyyaml
 python3 scripts/build_multi_strategy_data.py --target multi_strategy_data.xlsx \
   --hybrid 00631L_00635U_MARSVRS_Hybrid.xlsx --twn 台股波動率輪換策略回測__TWN_Stocks_VIX_Strategy_.xlsx \
   --barometer Volatility_Barometer_model.xlsx --stock Stock_data_collection.xlsx \
-  --lev-exports ../Leverage-B-H-Backtester/exports --output out.xlsx --report report.md [--accept id,...] [--hold id,...]
+  --strs ../Leverage-B-H-Backtester/data/strs_backtest.csv --lev-exports ../Leverage-B-H-Backtester/exports --output out.xlsx --report report.md [--accept id,...] [--hold id,...]
 ```
 結束碼：0＝有變動並已輸出、10＝與上一版相同、2＝有未放行的歷史變動。
 

@@ -4,7 +4,8 @@
 來源（皆為私有 repo 的產出檔，另加槓桿存股回測平台的輸出）
   --hybrid     backtest-weekly-update@data  00631L_00635U_MARSVRS_Hybrid.xlsx
   --twn        backtest-weekly-update@data  台股波動率輪換策略回測__TWN_Stocks_VIX_Strategy_.xlsx
-  --barometer  volatility-thermometer-model Volatility_Barometer_model.xlsx（Strategic Tail Risk）
+  --barometer  volatility-thermometer-model Volatility_Barometer_model.xlsx（Strategic Tail Risk，VTS 訊號實際回測）
+  --strs       Leverage-B-H-Backtester data/strs_backtest.csv（Strategic Tail Risk 自建回測，Barometer 模型之前的歷史段）
   --stock      stock-data-collection@data   Stock_data_collection.xlsx（SPY 收盤價）
   --lev-exports Leverage-B-H-Backtester 的 exports 資料夾（<preset>.csv，A 欄日期、B 欄日報酬）
 
@@ -133,6 +134,7 @@ def main():
     ap = argparse.ArgumentParser()
     for k in ('target', 'hybrid', 'twn', 'barometer', 'stock'):
         ap.add_argument('--' + k, required=True)
+    ap.add_argument('--strs', required=True, help='Strategic Tail Risk 自建回測（槓桿存股回測平台 data/strs_backtest.csv）')
     ap.add_argument('--output', default=None)
     ap.add_argument('--manifest', default='strategies.yml')
     ap.add_argument('--lev-exports', default=None)
@@ -166,6 +168,18 @@ def main():
     us = sorted(spy_close)
     spy = {d: spy_close[d] / spy_close[us[i - 1]] - 1 for i, d in enumerate(us) if i}
     bar = Book(a.barometer).col('VTS (Strategic Tail Risk)', 40)
+    # Strategic Tail Risk 歷史段：槓桿存股回測平台 data/strs_backtest.csv（自建回測 STRS），最後一天以後才用 Barometer 模型
+    hist = {}
+    for ln in open(a.strs, encoding='utf-8'):
+        if ln.startswith('#') or ln.startswith('Date'): continue
+        d, _, x = ln.strip().split(',')
+        hist[dt.date.fromisoformat(d)] = float(x)
+    hend = max(hist)
+    nxt = min(u for u in us if u > hend)
+    if nxt not in bar: raise SystemExit(f'Barometer 模型沒有接上 {a.strs} 的最後一天 {hend}')
+    miss = [u for u in us if min(hist) <= u <= hend and u not in hist]
+    if miss: raise SystemExit(f'{a.strs} 缺 {len(miss)} 個美股交易日（例如 {miss[0]}）')
+    bar = {**hist, **{d: v for d, v in bar.items() if d > hend}}
 
     # ── 1) 各欄來源值 ────────────────────────────────────────────────
     src, lastd, info = {}, {}, {}
@@ -193,6 +207,8 @@ def main():
             info[cid] = f"槓桿存股回測平台 presets/{s['preset']}.json（依台股日曆以淨值對齊）"
         elif t in ('tail', 'spy'):
             v = to_tw(bar if t == 'tail' else spy, twcal)
+            if t == 'tail' and min(bar) < twcal[0] and twcal[0] in bar:  # 資料檔第一天：只有當天的美股報酬（自建回測早於資料檔起點）
+                v[twcal[0]] = bar[twcal[0]]
         elif t == 'scale':
             b = resolve(s['base'], stack + (cid,))
             v = {d: s['k'] * x - s.get('cost', 0.0) for d, x in b.items()}
@@ -238,7 +254,7 @@ def main():
     # 先取得各「原始來源」的最新日（美股兩類直接用來源最新日），決定日期，再把美股報酬對到台股日曆
     for c in cols:
         t = c['source']['type']
-        if t == 'tail': lastd[c['id']] = max(bar); info[c['id']] = 'Volatility Barometer 模型「VTS (Strategic Tail Risk)」第 40 欄（美股日報酬依台股日曆複利合併）'
+        if t == 'tail': lastd[c['id']] = max(bar); info[c['id']] = f'自建回測 STRS（→ {hend}）＋ Volatility Barometer 模型「VTS (Strategic Tail Risk)」第 40 欄（美股日報酬依台股日曆複利合併）'
         elif t == 'spy': lastd[c['id']] = usdays[-1]; info[c['id']] = 'stock-data-collection SPY 收盤價（美股日報酬依台股日曆複利合併）'
         elif t in ('sheet', 'total_return'): resolve(c['id'])
         elif t == 'lev_preset' and not a.dates_out:

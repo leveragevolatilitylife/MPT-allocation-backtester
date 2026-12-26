@@ -19,7 +19,7 @@
 #   {type: total_return, sheet: TWN VIX 檔的還原股價分頁, code: 代號}                  股利再投入總報酬（股價 B 欄＋股利 C 欄）
 #   {type: lev713, base: 欄位 id, mode: daily|none}                                   沿用「回測(00713還原股價)」分頁的 2x 公式，標的換成 base 欄
 #   {type: lev_preset, preset: 檔名}                                                   槓桿存股回測平台 exports/presets/<檔名>.json 重算的日報酬（以淨值對齊到本檔日曆）
-#   {type: tail}                                                                       Volatility Barometer 模型的 Strategic Tail Risk
+#   {type: tail}                                                                       Strategic Tail Risk：--strs 自建回測（歷史段）＋ Volatility Barometer 模型
 #   {type: spy}                                                                        SPY 收盤價日報酬
 #     （tail、spy：每個台股交易日放進「上一個台股交易日之後、到當天為止」所有美股交易日的複利報酬；
 #       台股休市、美股有開盤的報酬併入下一個台股交易日，不會漏掉；區間內沒有美股交易日＝0）
@@ -82,7 +82,7 @@ strategies:
   - id: tail
     title: "Strategic \nTail Risk Strategy"
     source: {type: tail}
-    note: Barometer 模型（VTS 訊號回測）只涵蓋 2025-05-23 之後，更早沿用舊值
+    note: 2025-05-28（美股日）以前＝自建回測 STRS（槓桿存股回測平台 data/strs_backtest.csv），之後＝Barometer 模型（VTS 訊號實際回測）；2026-12-27 取代舊值
   - id: tail_13_chf
     title: "Strategic Tail Risk 1.30x CHF融資Pro 每月"
     source: {type: lev_preset, preset: tail_1.3x_chf_monthly}
