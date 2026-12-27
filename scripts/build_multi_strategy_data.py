@@ -292,7 +292,8 @@ def main():
             raise SystemExit(f'{d} 是新日期，但欄 {cid} 的來源沒有資料')
         if c.get('fill', 'keep') == 'zero':
             return 0.0
-        pv = prev[sheet][1].get(d, {}).get(c['title'])
+        pr = prev[sheet][1].get(d, {})
+        pv = pr.get(c['title'], pr.get(c.get('prev_title')))  # prev_title：改名時從舊標題的欄沿用
         return pv if pv is not None else 0.0
 
     sheets = {'Strategies': [c['id'] for c in cols], 'Benchmarks': list(man.get('benchmarks', []))}
@@ -314,10 +315,11 @@ def main():
         lines.append('|---|---|---|---|---|---|')
         for j, cid in enumerate(ids_):
             t = byid[cid]['title']
+            pt = t if t in ptitles else byid[cid].get('prev_title')  # 改名的欄位和舊標題比對
             ch = []
-            if t in ptitles:
+            if pt in ptitles:
                 for d in pdates:
-                    y = pvals[d].get(t); x = data[sn][d][j]
+                    y = pvals[d].get(pt); x = data[sn][d][j]
                     if y is None or abs(x - y) > TOL: ch.append((d, x - (y or 0.0)))
             if ch:
                 changed_any = True
@@ -325,7 +327,7 @@ def main():
             span = f'{min(d for d, _ in ch)} ~ {max(d for d, _ in ch)}' if ch else ''
             mx = f'{max(abs(x) for _, x in ch):.3g}' if ch else ''
             flag = '' if not ch else ('（已放行）' if cid in accept else '（**未放行**）')
-            lines.append(f"| {t.replace(chr(10), '')} | {cid} | {info[cid]} | {'新欄位' if t not in ptitles else len(ch)}{flag} | {span} | {mx} |")
+            lines.append(f"| {t.replace(chr(10), '')} | {cid} | {info[cid]} | {'新欄位' if pt not in ptitles else (len(ch) if pt == t else f'{len(ch)}（改名自「' + pt.replace(chr(10), '') + '」）')}{flag} | {span} | {mx} |")
         lines.append('')
     report = '\n'.join(lines)
     if a.report: open(a.report, 'w', encoding='utf-8').write(report + '\n')

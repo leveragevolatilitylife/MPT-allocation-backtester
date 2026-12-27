@@ -13,6 +13,7 @@
 #   fill     ：來源沒有資料的日子怎麼補。keep＝沿用上一版資料檔的值（預設）；zero＝補 0
 #   source.since：只採用這天（含）之後的來源值，更早的日子視為來源沒有資料（依 fill），用來保留來源不一致的舊歷史
 #   note     ：說明（選填），會寫進資料檔的「欄位說明」分頁
+#   prev_title：（選填）改欄名時填舊標題，沿用舊欄的值並和舊欄比對；下次更新後可刪
 #
 # source 類型
 #   {type: sheet, file: hybrid|twn, sheet: 分頁名稱, col: 欄位索引(0 起算，A 欄＝0)}   回測試算表某一欄的日報酬
@@ -61,9 +62,10 @@ strategies:
     source: {type: lev713, base: e713, mode: daily}
     note: 試算表公式（利率÷252 每交易日、無交易成本），標的為股利再投入總報酬
   - id: e713_2x_pledge_band
-    title: "00713 2.00x 質押3.92% 區間190-210%"
-    source: {type: lev_preset, preset: 00713_2x_pledge_band190-210}
-    note: 槓桿存股回測平台；2017-09-28 前沿用舊值
+    title: "00713 2.00x 質押元大歷年利率 區間190-210%"
+    prev_title: "00713 2.00x 質押3.92% 區間190-210%"
+    source: {type: lev_preset, preset: 00713_2x_pledge_band190-210_hist}
+    note: 槓桿存股回測平台；質押利率＝元大證金歷年專案利率（精選標的，2021 年前依央行重貼現率推估），2026-12-27 取代固定 3.92% 版；2017-09-28 前沿用舊值
   - id: e713_2x_none
     title: "00713 2x Without Rebalance(還原)"
     source: {type: lev713, base: e713, mode: none}
