@@ -93,6 +93,10 @@ strategies:
     title: "Strategic Tail Risk 1.50x CHF融資Pro 區間1.3-1.8x"
     source: {type: lev_preset, preset: tail_1.5x_chf_band1.3-1.8}
     note: 槓桿存股回測平台
+  - id: tail_15_low_band
+    title: "Strategic Tail Risk 1.50x 最低利率幣別Pro 區間1.3-1.8x"
+    source: {type: lev_preset, preset: tail_1.5x_low_band1.3-1.8}
+    note: 槓桿存股回測平台；借款幣別＝美元／瑞郎／日圓中借款利率最低者（便宜 0.1 個百分點以上才整筆換幣，換匯成本 0.02%），2026-12-28 新增
   - id: l631
     title: "Buy & hold 00631L"
     source: {type: sheet, file: hybrid, sheet: "Backtest(631L-635U Hybrid III)", col: 16}
