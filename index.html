@@ -440,6 +440,11 @@
           <option value="complete">complete</option>
           <option value="average">average</option>
         </select>
+        <label>上下限套用方式（開啟「套用個別策略上下限」時）</label>
+        <select id="p_hrp_bounds">
+          <option value="constrained" selected>在遞迴二分中截斷（constrained HRP）</option>
+          <option value="project">先算 HRP 再投影到上下限</option>
+        </select>
       </div>
       <div id="methodParams_cvar" class="method-params" style="display:none;">
         <div class="row2">
@@ -738,6 +743,7 @@
               <li><b>優點</b>：權重穩定、分散、換手低；相關矩陣接近奇異時也能計算。</li>
               <li><b>缺點</b>：只管風險分散、不看報酬；策略數少（例如 5 個以下）時，結果通常接近反波動率加權。</li>
               <li><b>本平台處理</b>：波動幾乎為 0 的資產（如 Cash）不參與分群，否則反變異數會把它配到接近 100%；開啟上下限時，它們只拿到下限。</li>
+              <li><b>上下限套用方式</b>：預設是 constrained HRP（Pfitzinger 與 Katzke 2019 的概念）：在遞迴二分的每一刀，把分配比例 α 截在「左右兩半都能滿足上下限」的範圍內，所以上下限會成立，層級之間的風險分配邏輯也保留。另一個選項是先算原版 HRP、再投影到上下限，這會改變樹狀結構決定的比例，例如被上限削掉的部分不一定回到同一家族。「再平衡歷史紀錄」上方會列出各策略停在上下限的時間比例；比例越高，結果越是由上下限決定，而不是 HRP。</li>
             </ul>
 
             <p><b>6. CVaR（最小條件風險值）</b></p>
@@ -919,6 +925,7 @@
         <div class="panel-card">
           <h3>動態 MPT 再平衡歷史紀錄</h3>
           <p class="sub" id="rebalSub">每次再平衡日期與當次求解出的各策略配置比例</p>
+          <div id="bindSummary" style="margin:6px 0 12px;"></div>
           <div style="max-height:360px;overflow-y:auto;">
             <table id="rebalTable"><thead><tr></tr></thead><tbody></tbody></table>
           </div>
@@ -1288,7 +1295,7 @@ function solveQP(mu, sigma, lb, ub, S, lambda){
    ALLOCATION METHODS（可切換配置方法：固定比例／等權重／凱利／MPT／HRP／CVaR）
    所有方法共用同一個回測引擎；引擎在每次再平衡時呼叫 allocate()。
    ===================================================================== */
-const ALLOC={method:'mpt', kellyFrac:0.5, cvarAlpha:0.95, cvarKappa:0, cdarAlpha:0.9, cdarKappa:0, td:252, hrpLinkage:'single', fixedW:null, useBounds:true};
+const ALLOC={method:'mpt', kellyFrac:0.5, cvarAlpha:0.95, cvarKappa:0, cdarAlpha:0.9, cdarKappa:0, td:252, hrpLinkage:'single', hrpBounds:'constrained', fixedW:null, useBounds:true};
 const METHOD_NAMES={fixed:'固定比例', equal:'等權重', kelly:'凱利', mpt:'MPT', hrp:'HRP', cvar:'CVaR', cdar:'CDaR'};
 let DYN='動態 MPT', STA='靜態 MPT';
 function refreshMethodLabels(){
@@ -1389,6 +1396,55 @@ function hrpWeights(win, linkage){
   }
   const tot=w.reduce((a,b)=>a+b,0);
   return w.map(x=>x/tot);
+}
+
+/* Constrained HRP（Pfitzinger & Katzke 2019 的截斷概念）：
+   分群與排序同 hrpWeights；遞迴二分時，群組 c 的總權重 T 必須落在 [Σlb, Σub]（c 內各資產），
+   每一刀的 α 先照原規則算，再截到讓左右兩半都可行的區間：
+     α ∈ [max(lbL/T, 1−ubR/T), min(ubL/T, 1−lbR/T)]。
+   由上往下每一層都可行，最後每個資產都落在自己的上下限內。
+   波動幾乎為 0 的資產（如 Cash）不參與分群：先給下限，風險資產總額不足或超出時再由它們吸收。 */
+function hrpConstrained(win, linkage, lb, ub, S){
+  const N=lb.length, S0=covMatrix(win);
+  const live=[], dead=[];
+  for(let i=0;i<N;i++) (Math.sqrt(Math.max(S0[i][i],0))>1e-6? live:dead).push(i);
+  const w=new Array(N).fill(0);
+  const sum=(idx,arr)=>idx.reduce((a,i)=>a+arr[i],0);
+  if(live.length===0) return projectSumBox(new Array(N).fill(S/N), lb, ub, S);
+  let T=S-sum(dead,lb);
+  T=Math.min(Math.max(T, sum(live,lb)), sum(live,ub));
+  // 風險資產以外的部分由零波動資產在其上下限內吸收
+  let rest=S-T;
+  dead.forEach(i=>w[i]=lb[i]); rest-=sum(dead,lb);
+  for(const i of dead){ if(rest<=1e-12) break; const add=Math.min(ub[i]-w[i], rest); w[i]+=add; rest-=add; }
+  // 風險資產：分群排序（與 hrpWeights 相同的距離）
+  const Sx=live.map(i=>live.map(j=>S0[i][j])), n=live.length, VAR_FLOOR=1e-10;
+  const sd=Sx.map((r,i)=>Math.sqrt(Math.max(r[i],0)));
+  const C=Sx.map((r,i)=>r.map((v,j)=> i===j? 1 : Math.max(-1,Math.min(1,v/(sd[i]*sd[j])))));
+  const Dm=C.map(r=>r.map(c=>Math.sqrt(Math.max(0,(1-c)/2))));
+  const D2=Dm.map((ri,i)=>Dm.map((rj,j)=>{ let s=0; for(let k=0;k<n;k++){ const d=ri[k]-rj[k]; s+=d*d; } return Math.sqrt(s); }));
+  const order= n>1? hrpLeafOrder(D2, linkage) : [0];
+  const clusterVar=items=>{
+    const iv=items.map(i=>1/Math.max(Sx[i][i],VAR_FLOOR)), tot=iv.reduce((a,b)=>a+b,0), ww=iv.map(x=>x/tot);
+    let v=0; for(let a=0;a<items.length;a++) for(let b=0;b<items.length;b++) v+=ww[a]*ww[b]*Sx[items[a]][items[b]];
+    return v;
+  };
+  const LB=live.map(i=>lb[i]), UB=live.map(i=>ub[i]);
+  const cs=(items,arr)=>items.reduce((a,i)=>a+arr[i],0);
+  const stack=[[order, T]];
+  while(stack.length){
+    const [c, Tc]=stack.pop();
+    if(c.length===1){ w[live[c[0]]]=Tc; continue; }
+    const mid=Math.floor(c.length/2), Lc=c.slice(0,mid), Rc=c.slice(mid);
+    const vL=clusterVar(Lc), vR=clusterVar(Rc);
+    let a= (vL+vR)>0 ? 1-vL/(vL+vR) : 0.5;
+    if(Tc>1e-12){
+      const aLo=Math.max(cs(Lc,LB)/Tc, 1-cs(Rc,UB)/Tc), aHi=Math.min(cs(Lc,UB)/Tc, 1-cs(Rc,LB)/Tc);
+      a=Math.min(Math.max(a, aLo), aHi);
+    }
+    stack.push([Lc, a*Tc], [Rc, (1-a)*Tc]);
+  }
+  return w;
 }
 
 /* HRP 分群診斷（給「個別策略 / 相關性」分頁畫樹狀圖與準對角化矩陣）：與 hrpWeights 同一套距離與分群 */
@@ -1548,8 +1604,10 @@ function allocate(win, lb, ub, S, lambda){
     return solveQPle(meanVec(win), covMatrix(win), lo, hi, S, 1/c);
   }
   if(m==='hrp'){
+    if(useB && !feasibleEq) return null;
+    if(useB && ALLOC.hrpBounds!=='project') return hrpConstrained(win, ALLOC.hrpLinkage, lb, ub, S);
     const w=hrpWeights(win, ALLOC.hrpLinkage).map(x=>x*S);
-    return useB? (feasibleEq? projectSumBox(w, lb, ub, S) : null) : w;
+    return useB? projectSumBox(w, lb, ub, S) : w;
   }
   if(m==='cvar'){
     return solveCVaR(win, lo, hi, S, ALLOC.cvarAlpha, ALLOC.cvarKappa*ALLOC.td);
@@ -1671,7 +1729,7 @@ function runBacktest(returns, lookback, rebalMonths, lambda, lb, ub, maxLev){
     curSta=curSta.map((w,j)=>w*(1+today[j])/(1+rSta));
     curEw=curEw.map((w,j)=>w*(1+today[j])/(1+rEw));
   }
-  return {dyn, sta, ew, wHistDyn, wStatic, numEval, rebalanceLog};
+  return {dyn, sta, ew, wHistDyn, wStatic, numEval, rebalanceLog, lb:lb.slice(), ub:ub.slice()};
 }
 
 function runFastBacktest(returns, winLen, lambda, reb, maxLev, lb, ub, maxLookbackAlign, stats){
@@ -2549,7 +2607,7 @@ const METHOD_HINTS={
   fixed:'每次再平衡都回到你設定的固定比例（於「個別策略槓桿上下限」下方輸入，自動正規化）；不使用上下限。',
   equal:'每次再平衡回到 1/N；開啟上下限時，會把 1/N 投影到可行區間。',
   kelly:'多資產分數凱利：最大化 μ′w − w′Σw／(2c)，總曝險 ≤ 最大總槓桿，未用完的部位視為現金（報酬 0）。最佳槓桿常大於 1，總槓桿上限 1 時多半被上限卡住、結果接近 MPT；要看凱利效果請提高上限。λ 欄位對此方法無作用。',
-  hrp:'層級風險平價（López de Prado 2016）：用相關性分群後逐層按群組變異數分配，不估報酬、不反轉共變異數矩陣。波動為 0 的資產（如 Cash）不參與分群，只拿到下限。',
+  hrp:'層級風險平價（López de Prado 2016）：用相關性分群後逐層按群組變異數分配，不估報酬、不反轉共變異數矩陣。波動為 0 的資產（如 Cash）不參與分群，只拿到下限。套用上下限時預設在遞迴二分中截斷（constrained HRP）；再平衡歷史紀錄上方會顯示各策略停在上下限的時間比例。',
   cvar:'最小化歷史模擬 CVaR（Rockafellar–Uryasev，平滑化 FISTA 求解）；κ>0 時加入報酬權衡項 −κ·年化預期報酬（常用範圍 0～1）。計算較慢，PBO/WFA 網格請縮小。',
   cdar:'最小化回顧視窗內的條件回撤風險 CDaR（最差 1−α 比例回撤的平均）；κ>0 時加入報酬權衡項 −κ·年化預期報酬（回撤比單日損失大，常用範圍 0～10）。回撤需要較長路徑，建議回顧視窗 500 日以上；計算最慢，PBO/WFA 網格請縮小。'
 };
@@ -2570,6 +2628,7 @@ function readAllocUI(N){
   ALLOC.cdarKappa=Math.max(0, parseFloat(g('p_cdar_kappa').value)||0);
   ALLOC.td=parseFloat(g('p_tradingDays').value)||252;
   ALLOC.hrpLinkage=g('p_hrp_link').value;
+  ALLOC.hrpBounds=g('p_hrp_bounds').value;
   ALLOC.useBounds=(ALLOC.method==='mpt'||ALLOC.method==='fixed')? true : g('togBounds').classList.contains('on');
   const fw=[]; for(let i=0;i<N;i++){ const el=g('fw_'+i); fw.push(el? Math.max(0, parseFloat(el.value)||0) : 0); }
   ALLOC.fixedW=fw;
@@ -2592,7 +2651,7 @@ updateMethodUI();
 
 /* ---------- 參數設定存檔（localStorage，數量不設上限）---------- */
 const PRESET_KEY='mpt_param_presets_v1';
-const PRESET_INPUT_IDS=['p_tradingDays','p_rf','p_lookback','p_rebal','p_maxlev','p_lambda','p_method','p_kelly','p_cvar_alpha','p_cvar_kappa','p_cdar_alpha','p_cdar_kappa','p_hrp_link',
+const PRESET_INPUT_IDS=['p_tradingDays','p_rf','p_lookback','p_rebal','p_maxlev','p_lambda','p_method','p_kelly','p_cvar_alpha','p_cvar_kappa','p_cdar_alpha','p_cdar_kappa','p_hrp_link','p_hrp_bounds',
   'p_wfa_is','p_wfa_oos','p_wfa_metric','p_mcsims','p_mchorizon','p_mcblock','p_mcasims','p_mchaircut',
   'p_gk_portfolio','p_gk_wr','p_gk_inflation','p_gk_years','p_gk_freq','p_gk_sims'];
 const PRESET_TOGGLE_IDS=['togPbo','togWfa','togMc','togGk','togBounds'];
@@ -3542,6 +3601,23 @@ function renderRebalanceTable(bt, evalDates, names){
     const note=r.solved? '' : ' title="此次優化無可行解，沿用前次配置"';
     return `<tr${rowStyle}${note}><td>${k+1}</td><td>${fmtDate(evalDates[r.idx])}</td>${cells}<td>${fmtPct(total,1)}</td></tr>`;
   }).join('');
+  renderBindSummary(bt, names);
+}
+/* 上下限觸及比例：每個策略在多少比例的再平衡中停在下限或上限。比例高代表結果主要由上下限決定，而不是配置方法。 */
+function renderBindSummary(bt, names){
+  const box=document.getElementById('bindSummary'); if(!box) return;
+  const applied= ALLOC.method==='mpt' || (ALLOC.method!=='fixed' && ALLOC.useBounds);
+  const log=bt.rebalanceLog.filter(r=>r.solved);
+  if(!applied || !bt.lb || !log.length){ box.innerHTML='<p class="sub" style="margin:0;">此配置方法目前未套用個別策略上下限。</p>'; return; }
+  const tol=1e-6, n=log.length;
+  const st=names.map((nm,j)=>{
+    const lo=log.filter(r=>r.weights[j]<=bt.lb[j]+tol).length/n, hi=log.filter(r=>r.weights[j]>=bt.ub[j]-tol && bt.ub[j]>bt.lb[j]+tol).length/n;
+    return {nm, lo, hi, any:lo+hi};
+  });
+  const avgAny=st.reduce((a,x)=>a+x.any,0)/st.length;
+  const col=v=> v>=0.5? 'var(--coral)' : v>=0.2? 'var(--amber)' : 'var(--text)';
+  box.innerHTML=`<div style="font-size:12.5px;color:var(--text-dim);margin-bottom:6px;">上下限觸及比例（${n} 次再平衡）：平均每個策略有 <b style="color:${col(avgAny)}">${fmtPct(avgAny,0)}</b> 的時間停在邊界（下限為 0 時，停在下限代表完全不配置）。比例越高，結果越接近「由上下限決定」而不是由配置方法決定。</div>
+  <div style="overflow-x:auto;"><table><thead><tr><th>策略</th><th>下限</th><th>上限</th><th>停在下限</th><th>停在上限</th></tr></thead><tbody>${st.map((x,j)=>`<tr><td>${x.nm}</td><td>${fmtPct(bt.lb[j],0)}</td><td>${fmtPct(bt.ub[j],0)}</td><td style="color:${col(x.lo)}">${fmtPct(x.lo,0)}</td><td style="color:${col(x.hi)}">${fmtPct(x.hi,0)}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
 /* =====================================================================
