@@ -244,10 +244,10 @@
   .footnote{font-size:11px;color:var(--text-faint);line-height:1.7;margin-top:6px;}
 
   .axis-toggle{display:flex;border:1px solid var(--border);border-radius:6px;overflow:hidden;flex-shrink:0;}
-  .axis-btn,.saxis-btn,.mcsrc-btn{background:var(--panel-2);border:none;color:var(--text-dim);font-family:var(--sans);
+  .axis-btn,.saxis-btn,.mcsrc-btn,.hrp-btn{background:var(--panel-2);border:none;color:var(--text-dim);font-family:var(--sans);
     font-size:11.5px;padding:6px 12px;cursor:pointer;}
-  .axis-btn.active,.saxis-btn.active,.mcsrc-btn.active{background:rgba(var(--accent-rgb),.18);color:var(--accent);}
-  .axis-btn:not(:last-child),.saxis-btn:not(:last-child),.mcsrc-btn:not(:last-child){border-right:1px solid var(--border);}
+  .axis-btn.active,.saxis-btn.active,.mcsrc-btn.active,.hrp-btn.active{background:rgba(var(--accent-rgb),.18);color:var(--accent);}
+  .axis-btn:not(:last-child),.saxis-btn:not(:last-child),.mcsrc-btn:not(:last-child),.hrp-btn:not(:last-child){border-right:1px solid var(--border);}
   .ymet-toggle{display:flex;border:1px solid var(--border);border-radius:6px;overflow:hidden;flex-shrink:0;flex-wrap:wrap;}
   .ymet-btn{background:var(--panel-2);border:none;color:var(--text-dim);font-family:var(--sans);font-size:11.5px;padding:6px 11px;cursor:pointer;white-space:nowrap;}
   .ymet-btn.active{background:rgba(var(--accent-rgb),.18);color:var(--accent);}
@@ -1003,6 +1003,7 @@
         <div class="panel-card">
           <h3>策略間歷史報酬相關係數矩陣</h3>
           <div class="heatmap-wrap"><div class="heatmap" id="corrHeatmap"></div></div>
+          <div id="hrpDiag" style="display:none;margin-top:22px;border-top:1px solid var(--border);padding-top:16px;"></div>
         </div>
         <div class="panel-card" id="distCard"></div>
       </div>
@@ -1321,8 +1322,10 @@ function solveQPle(mu, sigma, lb, ub, S, lambda){
 }
 
 /* ---------- HRP（López de Prado 2016）---------- */
-function hrpLeafOrder(D, linkage){
-  const n=D.length;
+function hrpLeafOrder(D, linkage){ return hrpLinkageTree(D, linkage).order; }
+/* 凝聚式階層分群；merges 依合併先後記錄 {id, a, b, h, size}（a、b 小於 n 時為葉節點＝資產索引） */
+function hrpLinkageTree(D, linkage){
+  const n=D.length, merges=[];
   let clusters=[]; for(let i=0;i<n;i++) clusters.push({id:i, order:[i], size:1});
   const dist=new Map(); const key=(a,b)=>a<b? a+'_'+b : b+'_'+a;
   for(let i=0;i<n;i++) for(let j=i+1;j<n;j++) dist.set(key(i,j), D[i][j]);
@@ -1336,6 +1339,7 @@ function hrpLeafOrder(D, linkage){
     const A=clusters[bi], B=clusters[bj];
     const [first,second]= A.id<B.id? [A,B] : [B,A];
     const C={id:nextId++, order:first.order.concat(second.order), size:A.size+B.size};
+    merges.push({id:C.id, a:first.id, b:second.id, h:best, size:C.size});
     clusters=clusters.filter((_,k)=>k!==bi && k!==bj);
     clusters.forEach(X=>{
       const da=dist.get(key(A.id,X.id)), db=dist.get(key(B.id,X.id));
@@ -1347,7 +1351,7 @@ function hrpLeafOrder(D, linkage){
     });
     clusters.push(C);
   }
-  return clusters[0].order;
+  return {order:clusters[0].order, merges};
 }
 function hrpWeights(win, linkage){
   const N0=win[0].length, S0=covMatrix(win);
@@ -1385,6 +1389,22 @@ function hrpWeights(win, linkage){
   }
   const tot=w.reduce((a,b)=>a+b,0);
   return w.map(x=>x/tot);
+}
+
+/* HRP 分群診斷（給「個別策略 / 相關性」分頁畫樹狀圖與準對角化矩陣）：與 hrpWeights 同一套距離與分群 */
+function hrpDiagnostics(win, linkage){
+  const N0=win[0].length, S0=covMatrix(win);
+  const live=[], excluded=[];
+  for(let i=0;i<N0;i++) (Math.sqrt(Math.max(S0[i][i],0))>1e-6? live:excluded).push(i);
+  const S=live.map(i=>live.map(j=>S0[i][j]));
+  const n=live.length;
+  const sd=S.map((r,i)=>Math.sqrt(Math.max(r[i],0)));
+  const C=S.map((r,i)=>r.map((v,j)=> i===j? 1 : Math.max(-1,Math.min(1,v/(sd[i]*sd[j])))));
+  const Dm=C.map(r=>r.map(c=>Math.sqrt(Math.max(0,(1-c)/2))));
+  const D2=Dm.map((ri,i)=>Dm.map((rj,j)=>{ let s=0; for(let k=0;k<n;k++){ const d=ri[k]-rj[k]; s+=d*d; } return Math.sqrt(s); }));
+  const tree= n>1 ? hrpLinkageTree(D2, linkage) : {order:[0], merges:[]};
+  const weights=hrpWeights(win, linkage);
+  return {live, excluded, S, C, order:tree.order, merges:tree.merges, weights, n};
 }
 
 /* ---------- 最小 CVaR（Rockafellar–Uryasev；平滑化 + FISTA）---------- */
@@ -3695,8 +3715,88 @@ function renderStrategiesTab(ctx){
     }
   }
   hm.innerHTML=html;
+  renderHrpDiag(ctx);
   renderStrategyCurves(ctx);
   renderReturnDistCard(ctx);
+}
+
+/* HRP：樹狀分群示意圖＋準對角化共變異數矩陣（只在配置方法為 HRP 時顯示） */
+let hrpDiagState={win:'recent', order:'quasi'};
+function renderHrpDiag(ctx){
+  const box=document.getElementById('hrpDiag');
+  if(!box) return;
+  if(ALLOC.method!=='hrp' || !ctx.P || ctx.P.names.length<2){ box.style.display='none'; box.innerHTML=''; return; }
+  const {P, lookback, tradingDays}=ctx;
+  const T=P.returns.length, M=Math.min(lookback||T, T);
+  const rows= hrpDiagState.win==='recent' ? P.returns.slice(T-M) : P.returns;
+  const d0=hrpDiagState.win==='recent' ? P.dates[T-M] : P.dates[0], d1=P.dates[T-1];
+  const G=hrpDiagnostics(rows, ALLOC.hrpLinkage||'single');
+  const nm=i=>`${i+1}. ${P.names[i].replace(/\s+/g,' ').trim()}`;
+  const esc=t=>t.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  const linkName={single:'single（最近距離）',complete:'complete（最遠距離）',average:'average（平均距離）'}[ALLOC.hrpLinkage]||ALLOC.hrpLinkage;
+  box.style.display='';
+  const btn=(grp,val,label)=>`<button class="hrp-btn ${hrpDiagState[grp]===val?'active':''}" data-grp="${grp}" data-val="${val}">${label}</button>`;
+  let html=`<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+      <div><h3 style="margin:0">HRP 階層分群</h3>
+        <p class="sub" style="margin:4px 0 0">${fmtDate(d0)} 至 ${fmtDate(d1)}（${rows.length} 個交易日）・連結方式 ${linkName}</p></div>
+      <div class="axis-toggle">${btn('win','recent',`最近回顧視窗（${M} 天）`)}${btn('win','all','全期間')}</div>
+    </div>`;
+  if(G.n<2){
+    html+=`<p class="sub">可分群的策略不足 2 個（波動近乎 0 的資產不參與分群）。</p>`;
+    box.innerHTML=html; wireHrpBtns(ctx); return;
+  }
+  // ---------- 樹狀圖（水平：左側葉節點、往右為合併距離） ----------
+  const leaves=G.order.map(k=>G.live[k]);                // 原始資產索引，依葉節點順序
+  const rowH=28, labelW=230, plotW=420, padT=10, padB=30, W=labelW+plotW+70, H=padT+rowH*G.n+padB;
+  const hMax=Math.max(...G.merges.map(m=>m.h), 1e-9), xs=h=>labelW+10+h/hMax*plotW;
+  const pos={};                                          // 節點 id → {x,y}
+  G.order.forEach((k,r)=>{ pos[k]={x:xs(0), y:padT+rowH*r+rowH/2}; });
+  let lines='';
+  G.merges.forEach(m=>{
+    const A=pos[m.a], B=pos[m.b], x=xs(m.h);
+    lines+=`<path d="M${A.x},${A.y}H${x}V${B.y}H${B.x}" fill="none" stroke="var(--accent)" stroke-width="1.6"/>`;
+    lines+=`<circle cx="${x}" cy="${(A.y+B.y)/2}" r="2.4" fill="var(--accent)"><title>合併距離 ${m.h.toFixed(3)}（${m.size} 個策略）</title></circle>`;
+    pos[m.id]={x, y:(A.y+B.y)/2};
+  });
+  let labels='';
+  G.order.forEach((k,r)=>{
+    const i=G.live[k], y=padT+rowH*r+rowH/2, w=G.weights[i];
+    labels+=`<text x="${labelW}" y="${y+4}" text-anchor="end" font-size="11.5" fill="var(--text)" font-family="var(--sans)"><title>${esc(P.names[i])}</title>${esc(nm(i).length>30?nm(i).slice(0,29)+'…':nm(i))}</text>`;
+    labels+=`<text x="${W-4}" y="${y+4}" text-anchor="end" font-size="11" fill="var(--text-dim)" font-family="var(--mono)">${(w*100).toFixed(1)}%</text>`;
+  });
+  let axis=`<line x1="${xs(0)}" x2="${xs(hMax)}" y1="${H-padB+6}" y2="${H-padB+6}" stroke="var(--border)"/>`;
+  for(let t=0;t<=4;t++){ const h=hMax*t/4, x=xs(h);
+    axis+=`<line x1="${x}" x2="${x}" y1="${H-padB+6}" y2="${H-padB+10}" stroke="var(--text-faint)"/><text x="${x}" y="${H-padB+22}" text-anchor="middle" font-size="10" fill="var(--text-faint)" font-family="var(--mono)">${h.toFixed(2)}</text>`; }
+  axis+=`<text x="${W-4}" y="${padT+2}" text-anchor="end" font-size="10" fill="var(--text-faint)">HRP 權重</text>`;
+  html+=`<h4 style="margin:16px 0 6px;font-size:13px;color:var(--heading)">樹狀分群示意圖</h4>
+    <div style="overflow-x:auto"><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" style="max-width:none;display:block">${lines}${labels}${axis}</svg></div>
+    <div class="field-hint">橫軸為合併距離：越靠左就合併的策略，報酬走勢越相近。距離是 López de Prado 的做法——先把相關係數換成 d=√((1−ρ)/2)，再對每兩個策略的整列 d 向量取歐氏距離。右側是這段期間直接算出的 HRP 原始權重（尚未套用上下限）。${G.excluded.length?`波動近乎 0 的 ${G.excluded.map(nm).join('、')} 不參與分群，權重為 0，開啟上下限時才由下限補上。`:''}</div>`;
+  // ---------- 準對角化共變異數矩陣 ----------
+  const ord= hrpDiagState.order==='quasi' ? G.order : G.order.slice().sort((a,b)=>a-b);
+  const n=G.n, cellW=Math.max(44, Math.min(60, Math.floor(560/n)));
+  let mx=`<div></div>`+ord.map(k=>`<div class="hm-label" title="${esc(P.names[G.live[k]])}" style="justify-content:center;height:22px;font-size:11px;color:var(--text);">${G.live[k]+1}</div>`).join('');
+  ord.forEach(a=>{
+    const ia=G.live[a];
+    mx+=`<div class="hm-label" title="${esc(P.names[ia])}" style="font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;line-height:30px;">${esc(nm(ia))}</div>`;
+    ord.forEach(b=>{
+      const v=G.S[a][b]*tradingDays, c=G.C[a][b];
+      const color= c>=0 ? `rgba(69,196,160,${Math.abs(c)*0.85+0.1})` : `rgba(232,104,94,${Math.abs(c)*0.85+0.1})`;
+      const diag=a===b? 'outline:1px solid var(--accent);outline-offset:-1px;' : '';
+      mx+=`<div class="hm-cell" title="${esc(P.names[ia])} × ${esc(P.names[G.live[b]])}｜年化共變異數 ${v.toFixed(4)}｜相關係數 ${c.toFixed(2)}" style="background:${color};height:30px;min-width:0;aspect-ratio:auto;font-size:10px;${diag}">${v.toFixed(3)}</div>`;
+    });
+  });
+  html+=`<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin:22px 0 6px">
+      <h4 style="margin:0;font-size:13px;color:var(--heading)">準對角化共變異數矩陣</h4>
+      <div class="axis-toggle">${btn('order','quasi','準對角化排序')}${btn('order','orig','原始順序')}</div></div>
+    <div class="heatmap-wrap"><div class="heatmap" style="grid-template-columns:230px repeat(${n},${cellW}px);width:fit-content">${mx}</div></div>
+    <div class="field-hint">格內數字是年化共變異數（對角線＝年化變異數，框線標示），顏色深淺是相關係數（綠＝正、紅＝負）。準對角化把上面樹狀圖的葉節點順序套到矩陣的列與欄，相近的策略排在一起，高共變異數會集中在對角線附近形成區塊；HRP 接著沿這個順序反覆二分，依兩半的群組變異數反比分配權重。切換「原始順序」可對照排序前的樣子。</div>`;
+  box.innerHTML=html;
+  wireHrpBtns(ctx);
+}
+function wireHrpBtns(ctx){
+  document.querySelectorAll('#hrpDiag .hrp-btn').forEach(b=>b.addEventListener('click',()=>{
+    hrpDiagState[b.dataset.grp]=b.dataset.val; renderHrpDiag(ctx);
+  }));
 }
 
 /* 個別策略累積報酬與回撤（同一張圖）：區間與上方統計表相同（P.returns 全期間），起點淨值 = 1 */
