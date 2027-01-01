@@ -3594,9 +3594,20 @@ function renderRebalanceTable(bt, evalDates, names){
   const log=bt.rebalanceLog;
   document.getElementById('rebalSub').textContent=
     `每次再平衡日期（每期第一個交易日）與當次求解出的各策略配置比例（共 ${log.length} 次再平衡）`;
+  /* 套用上下限時，停在下限的權重標藍色、停在上限的標琥珀色（紅色整列仍代表無可行解、沿用前次配置） */
+  const bApplied= ALLOC.method==='mpt' || (ALLOC.method!=='fixed' && ALLOC.useBounds);
+  const tolB=1e-6, hasB=bApplied && bt.lb && bt.ub;
+  const cellOf=(w,j)=>{
+    if(hasB && bt.ub[j]>bt.lb[j]+tolB){
+      if(w>=bt.ub[j]-tolB) return `<td style="color:var(--amber);font-weight:600;" title="停在上限 ${fmtPct(bt.ub[j],0)}">${fmtPct(w,1)}</td>`;
+      if(w<=bt.lb[j]+tolB) return `<td style="color:var(--blue);font-weight:600;" title="停在下限 ${fmtPct(bt.lb[j],0)}">${fmtPct(w,1)}</td>`;
+    }
+    return `<td>${fmtPct(w,1)}</td>`;
+  };
+  if(hasB) document.getElementById('rebalSub').innerHTML+=`　<span style="color:var(--blue);font-weight:600;">藍色＝停在下限</span>　<span style="color:var(--amber);font-weight:600;">琥珀色＝停在上限</span>`;
   tbody.innerHTML=log.map((r,k)=>{
     const total=r.weights.reduce((a,b)=>a+b,0);
-    const cells=r.weights.map(w=>`<td>${fmtPct(w,1)}</td>`).join('');
+    const cells=r.weights.map((w,j)=>r.solved? cellOf(w,j) : `<td>${fmtPct(w,1)}</td>`).join('');
     const rowStyle=r.solved? '' : ' style="color:var(--coral);"';
     const note=r.solved? '' : ' title="此次優化無可行解，沿用前次配置"';
     return `<tr${rowStyle}${note}><td>${k+1}</td><td>${fmtDate(evalDates[r.idx])}</td>${cells}<td>${fmtPct(total,1)}</td></tr>`;
@@ -3615,9 +3626,11 @@ function renderBindSummary(bt, names){
     return {nm, lo, hi, any:lo+hi};
   });
   const avgAny=st.reduce((a,x)=>a+x.any,0)/st.length;
+  /* 與下方紀錄表一致：下限藍色、上限琥珀色；20% 以上上色，50% 以上加粗 */
+  const sty=(v,c)=> v>=0.2? `color:${c};${v>=0.5?'font-weight:700;':''}` : '';
   const col=v=> v>=0.5? 'var(--coral)' : v>=0.2? 'var(--amber)' : 'var(--text)';
   box.innerHTML=`<div style="font-size:12.5px;color:var(--text-dim);margin-bottom:6px;">上下限觸及比例（${n} 次再平衡）：平均每個策略有 <b style="color:${col(avgAny)}">${fmtPct(avgAny,0)}</b> 的時間停在邊界（下限為 0 時，停在下限代表完全不配置）。比例越高，結果越接近「由上下限決定」而不是由配置方法決定。</div>
-  <div style="overflow-x:auto;"><table><thead><tr><th>策略</th><th>下限</th><th>上限</th><th>停在下限</th><th>停在上限</th></tr></thead><tbody>${st.map((x,j)=>`<tr><td>${x.nm}</td><td>${fmtPct(bt.lb[j],0)}</td><td>${fmtPct(bt.ub[j],0)}</td><td style="color:${col(x.lo)}">${fmtPct(x.lo,0)}</td><td style="color:${col(x.hi)}">${fmtPct(x.hi,0)}</td></tr>`).join('')}</tbody></table></div>`;
+  <div style="overflow-x:auto;"><table><thead><tr><th>策略</th><th>下限</th><th>上限</th><th>停在下限</th><th>停在上限</th></tr></thead><tbody>${st.map((x,j)=>`<tr><td>${x.nm}</td><td>${fmtPct(bt.lb[j],0)}</td><td>${fmtPct(bt.ub[j],0)}</td><td style="${sty(x.lo,'var(--blue)')}">${fmtPct(x.lo,0)}</td><td style="${sty(x.hi,'var(--amber)')}">${fmtPct(x.hi,0)}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
 /* =====================================================================
