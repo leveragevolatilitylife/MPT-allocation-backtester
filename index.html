@@ -1010,6 +1010,9 @@
         <div class="panel-card">
           <h3>策略間歷史報酬相關係數矩陣</h3>
           <div class="heatmap-wrap"><div class="heatmap" id="corrHeatmap"></div></div>
+          <div class="field-hint" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px">
+            <span>−1 負相關</span><span style="display:inline-block;width:160px;height:10px;border-radius:2px;background:linear-gradient(90deg,#2166ac,#67a9cf,#f7f7f7,#ef8a62,#b2182b)"></span><span>+1 正相關</span><span>（白＝不相關）</span>
+          </div>
           <div id="hrpDiag" style="display:none;margin-top:22px;border-top:1px solid var(--border);padding-top:16px;"></div>
         </div>
         <div class="panel-card" id="distCard"></div>
@@ -3799,8 +3802,7 @@ function renderStrategiesTab(ctx){
     html+=`<div class="hm-label" title="${P.names[a]}" style="font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;line-height:30px;">${a+1}. ${P.names[a].replace(/\s+/g,' ')}</div>`;
     for(let b=0;b<N;b++){
       const v=corr[a][b];
-      const color= v>=0 ? `rgba(69,196,160,${Math.abs(v)*0.85+0.1})` : `rgba(232,104,94,${Math.abs(v)*0.85+0.1})`;
-      html+=`<div class="hm-cell" title="${P.names[a]} × ${P.names[b]}" style="background:${color};height:30px;min-width:0;aspect-ratio:auto;font-size:10px;">${v.toFixed(2)}</div>`;
+      html+=`<div class="hm-cell" title="${P.names[a]} × ${P.names[b]}" style="background:${rdbuColor(v)};color:${rdbuText(v)};height:30px;min-width:0;aspect-ratio:auto;font-size:10px;">${v.toFixed(2)}</div>`;
     }
   }
   hm.innerHTML=html;
@@ -3808,6 +3810,19 @@ function renderStrategiesTab(ctx){
   renderStrategyCurves(ctx);
   renderReturnDistCard(ctx);
 }
+
+/* 紅白藍發散色階（同 ColorBrewer RdBu／matplotlib RdBu_r）：t∈[−1,1]，−1＝深藍、0＝白、+1＝深紅 */
+const RDBU_STOPS=[[-1,[33,102,172]],[-0.5,[103,169,207]],[0,[247,247,247]],[0.5,[239,138,98]],[1,[178,24,43]]];
+function rdbuRGB(t){
+  t=Math.max(-1,Math.min(1,isFinite(t)?t:0));
+  for(let k=1;k<RDBU_STOPS.length;k++){
+    const [t1,c1]=RDBU_STOPS[k]; if(t<=t1){ const [t0,c0]=RDBU_STOPS[k-1], f=(t-t0)/(t1-t0);
+      return c0.map((x,i)=>Math.round(x+(c1[i]-x)*f)); }
+  }
+  return RDBU_STOPS[RDBU_STOPS.length-1][1];
+}
+function rdbuColor(t){ const [r,g,b]=rdbuRGB(t); return `rgb(${r},${g},${b})`; }
+function rdbuText(t){ const [r,g,b]=rdbuRGB(t); return (0.299*r+0.587*g+0.114*b)>150 ? '#1a1d23' : '#ffffff'; }
 
 /* HRP：樹狀分群示意圖＋準對角化共變異數矩陣（只在配置方法為 HRP 時顯示） */
 let hrpDiagState={win:'recent', order:'quasi'};
@@ -3869,16 +3884,16 @@ function renderHrpDiag(ctx){
     mx+=`<div class="hm-label" title="${esc(P.names[ia])}" style="font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;line-height:30px;">${esc(nm(ia))}</div>`;
     ord.forEach(b=>{
       const v=G.S[a][b]*tradingDays, c=G.C[a][b];
-      const color= c>=0 ? `rgba(69,196,160,${Math.abs(c)*0.85+0.1})` : `rgba(232,104,94,${Math.abs(c)*0.85+0.1})`;
-      const diag=a===b? 'outline:1px solid var(--accent);outline-offset:-1px;' : '';
-      mx+=`<div class="hm-cell" title="${esc(P.names[ia])} × ${esc(P.names[G.live[b]])}｜年化共變異數 ${v.toFixed(4)}｜相關係數 ${c.toFixed(2)}" style="background:${color};height:30px;min-width:0;aspect-ratio:auto;font-size:10px;${diag}">${v.toFixed(3)}</div>`;
+      const color=rdbuColor(c), fg=rdbuText(c);
+      const diag=a===b? 'outline:2px solid #0a0e14;outline-offset:-3px;' : '';
+      mx+=`<div class="hm-cell" title="${esc(P.names[ia])} × ${esc(P.names[G.live[b]])}｜年化共變異數 ${v.toFixed(4)}｜相關係數 ${c.toFixed(2)}" style="background:${color};color:${fg};height:30px;min-width:0;aspect-ratio:auto;font-size:10px;${diag}">${v.toFixed(3)}</div>`;
     });
   });
   html+=`<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin:22px 0 6px">
       <h4 style="margin:0;font-size:13px;color:var(--heading)">準對角化共變異數矩陣</h4>
       <div class="axis-toggle">${btn('order','quasi','準對角化排序')}${btn('order','orig','原始順序')}</div></div>
     <div class="heatmap-wrap"><div class="heatmap" style="grid-template-columns:230px repeat(${n},${cellW}px);width:fit-content">${mx}</div></div>
-    <div class="field-hint">格內數字是年化共變異數（對角線＝年化變異數，框線標示），顏色深淺是相關係數（綠＝正、紅＝負）。準對角化把上面樹狀圖的葉節點順序套到矩陣的列與欄，相近的策略排在一起，高共變異數會集中在對角線附近形成區塊；HRP 接著沿這個順序反覆二分，依兩半的群組變異數反比分配權重。切換「原始順序」可對照排序前的樣子。</div>`;
+    <div class="field-hint">格內數字是年化共變異數（對角線＝年化變異數，框線標示），顏色是相關係數（紅＝正相關、白＝0、藍＝負相關）。準對角化把上面樹狀圖的葉節點順序套到矩陣的列與欄，相近的策略排在一起，高共變異數會集中在對角線附近形成區塊；HRP 接著沿這個順序反覆二分，依兩半的群組變異數反比分配權重。切換「原始順序」可對照排序前的樣子。</div>`;
   box.innerHTML=html;
   wireHrpBtns(ctx);
 }
@@ -4100,16 +4115,11 @@ function evalBacktestForParams(ctx, overrides){
 
 function heatColor(v, min, max){
   if(!isFinite(v) || max<=min) return 'rgba(139,147,163,.18)';
-  const t=Math.max(0,Math.min(1,(v-min)/(max-min)));
-  let r,g,b;
-  if(t<0.5){
-    const k=t/0.5;
-    r=232+(217-232)*k; g=104+(165-104)*k; b=94+(75-94)*k;
-  } else {
-    const k=(t-0.5)/0.5;
-    r=217+(69-217)*k; g=165+(196-165)*k; b=75+(160-75)*k;
-  }
-  return `rgba(${r.toFixed(0)},${g.toFixed(0)},${b.toFixed(0)},.6)`;
+  return rdbuColor(2*(v-min)/(max-min)-1);          // 最低＝藍、中間＝白、最高＝紅
+}
+function heatText(v, min, max){
+  if(!isFinite(v) || max<=min) return 'var(--text-dim)';
+  return rdbuText(2*(v-min)/(max-min)-1);
 }
 
 function renderHeatmapTable(xVals, yVals, grid, xLabel, yLabel, minV, maxV, fbGrid){
@@ -4124,7 +4134,7 @@ function renderHeatmapTable(xVals, yVals, grid, xLabel, yLabel, minV, maxV, fbGr
       const fb=fbGrid? fbGrid[yi][xi] : 0;
       const label=isFinite(v)? v.toFixed(2)+(fb>0?'†':'') : '—';
       const fbTip=fb>0? `（⚠ ${fb.toFixed(0)}% 的再平衡因無可行解沿用前期權重）` : '';
-      html+=`<td style="background:${bg};text-align:center;${fb>20?'outline:1px dashed var(--amber);':''}" title="${xLabel}=${fmtNum(xVals[xi])}, ${yLabel}=${fmtNum(yVals[yi])}${fbTip}">${label}</td>`;
+      html+=`<td style="background:${bg};color:${heatText(v,minV,maxV)};text-align:center;${fb>20?'outline:1px dashed var(--amber);':''}" title="${xLabel}=${fmtNum(xVals[xi])}, ${yLabel}=${fmtNum(yVals[yi])}${fbTip}">${label}</td>`;
     }
     html+='</tr>';
   }
@@ -4172,7 +4182,7 @@ function runHeatmapSweep(ctx, defs){
       renderHeatmapTable(xVals, yVals, grid, xDef.label, yDef.label, minV, maxV, fbGrid);
       const fbCells=fbGrid.flat().filter(v=>v>0).length;
       document.getElementById('hmInfo').textContent=
-        `完成：共 ${xVals.length*yVals.length} 組參數組合｜X＝${xDef.label}｜Y＝${yDef.label}｜目標指標＝${metricKey.toUpperCase()}｜顏色由珊瑚紅（較差）到青色（較佳）`+(fbCells>0? `｜† 標示 ${fbCells} 格含「無可行解沿用前期權重」的再平衡（虛線框＝回退超過 20%，該格結果已被回退污染，請謹慎解讀）` : '');
+        `完成：共 ${xVals.length*yVals.length} 組參數組合｜X＝${xDef.label}｜Y＝${yDef.label}｜目標指標＝${metricKey.toUpperCase()}｜顏色由藍（較低、較差）經白到紅（較高、較佳）`+(fbCells>0? `｜† 標示 ${fbCells} 格含「無可行解沿用前期權重」的再平衡（虛線框＝回退超過 20%，該格結果已被回退污染，請謹慎解讀）` : '');
     }catch(err){
       document.getElementById('hmInfo').textContent='掃描失敗：'+err.message;
     }
